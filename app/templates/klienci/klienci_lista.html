@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Moduł: Klienci i Pojazdy</h2>
+
+<h3>Lista Klientów (z bazy init.sql przez ORM)</h3>
+<table border="1" cellpadding="5">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Imię i Nazwisko</th>
+            <th>Firma</th>
+            <th>NIP</th>
+            <th>Telefon</th>
+            <th>Email</th>
+            <th>Liczba pojazdów</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for k in klienci %}
+        <tr>
+            <td>{{ k.id }}</td>
+            <td>{{ k.imie }} {{ k.nazwisko }}</td>
+            <td>{{ k.firma_nazwa or '-' }}</td>
+            <td>{{ k.nip or '-' }}</td>
+            <td>{{ k.telefon }}</td>
+            <td>{{ k.email or '-' }}</td>
+            <td>{{ k.pojazdy | length }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7">Brak klientów w bazie.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h3>Lista Pojazdów</h3>
+<table border="1" cellpadding="5">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Marka i Model</th>
+            <th>Nr rejestracyjny</th>
+            <th>VIN</th>
+            <th>Rok</th>
+            <th>Właściciel</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in pojazdy %}
+        <tr>
+            <td>{{ p.id }}</td>
+            <td>{{ p.marka }} {{ p.model }}</td>
+            <td>{{ p.nr_rejestracyjny }}</td>
+            <td>{{ p.vin }}</td>
+            <td>{{ p.rok_produkcji }}</td>
+            <td>{{ p.klient.imie }} {{ p.klient.nazwisko }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">Brak pojazdów w bazie.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
