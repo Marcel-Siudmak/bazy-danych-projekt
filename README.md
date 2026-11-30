@@ -22,7 +22,7 @@ Uruchomienie bazy danych oraz aplikacji webowej:
 docker compose up --build
 ```
 
-Aplikacja będzie dostępna pod adresem `http://localhost:5001` (lub `http://localhost:5000`).
+Aplikacja będzie dostępna pod adresem `http://localhost:5001` (port hosta można zmienić zmienną `APP_PORT` w pliku `.env` na wzór `.env.example`).
 
 > **Ważne przy zmianach w `sql/init.sql`:** PostgreSQL wykonuje skrypty z `/docker-entrypoint-initdb.d` tylko przy pierwszym tworzeniu wolumenu. Po każdej modyfikacji pliku `sql/init.sql` zresetuj bazę komendą:
 > ```bash
@@ -129,7 +129,7 @@ Oprócz tabel, kluczy obcych, więzów `CHECK` oraz indeksów w `sql/init.sql`, 
 - [x] Konfiguracja Dockera (`Dockerfile`, `docker-compose.yml`) i szkielet aplikacji Flask (Blueprinty).
 - [x] Projekt i implementacja tabel, relacji, więzów integralności, indeksów oraz danych testowych w `sql/init.sql`.
 - [x] Połączenie ORM i testowy widok odczytu klientów oraz pojazdów (`/klienci`).
-- [ ] **Etap 0 (Infrastruktura):** Poprawka `DATABASE_URL` pod sterownik `psycopg` v3 w `docker-compose.yml` + dodanie `flask-login` do `pyproject.toml`.
+- [x] **Etap 0 (Infrastruktura):** Poprawka `DATABASE_URL` pod sterownik `psycopg` v3 w `docker-compose.yml` + dodanie `flask-login` do `pyproject.toml`.
 - [ ] **Etap 1 (Obiekty SQL):** Dopisanie widoków (`VIEW`), wyzwalaczy (`TRIGGER`) i procedur/funkcji (`PROCEDURE`/`FUNCTION`) do `sql/init.sql` + konto pracownika dla drugiej filii do testów MM.
 - [ ] **Etap 2 (Modele ORM + Logowanie):** Uzupełnienie modeli SQLAlchemy dla pozostałych modułów oraz wdrożenie logowania i dekoratorów ról (`Flask-Login`).
 - [ ] **Etap 3 (Klienci i Organizacja):** Formularze dodawania klientów, pojazdów, pracowników i podgląd struktury sieci.

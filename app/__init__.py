@@ -6,8 +6,15 @@ def create_app():
     app = Flask(__name__)
 
     # Konfiguracja
+    db_url = os.environ.get(
+        "DATABASE_URL",
+        "postgresql+psycopg://postgres:postgres@localhost:5432/app_db",
+    )
+    if db_url.startswith("postgresql://"):
+        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-123")
-    app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL")
+    app.config["SQLALCHEMY_DATABASE_URI"] = db_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.json.ensure_ascii = False
 
