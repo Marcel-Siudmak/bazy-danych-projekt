@@ -1,0 +1,397 @@
+{% extends "base.html" %}
+{% block title %}Magazyn i kompatybilność części — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>
+    {% if tryb_filii and wybrany_serwis %}
+        Panel magazynu &mdash; {{ wybrany_serwis.nazwa }}
+    {% else %}
+        Stany magazynowe w całej sieci
+    {% endif %}
+</h2>
+{% if tryb_filii and wybrany_serwis and not current_user.czy_admin %}
+<p class="muted page-subtitle">
+    Widzisz całą współdzieloną bibliotekę części sieci. Wyświetlane stany magazynowe oraz minimalne limity auto-zamawiania dotyczą wyłącznie Twojej placówki ({{ wybrany_serwis.nazwa }}).
+</p>
+{% endif %}
+
+{% if current_user.moze_obslugiwac_logistyke %}
+<details style="margin-bottom:1.25rem;">
+    <summary role="button" class="outline">+ Dodaj nową część do biblioteki</summary>
+    <article>
+        <p class="muted" style="margin-top:0;">
+            Biblioteka części (dane, dostawcy i kompatybilne pojazdy) jest <strong>zsynchronizowana między wszystkimi magazynami sieci</strong>.
+            Ustawione poniżej minimum dotyczy wyłącznie wybranego magazynu &mdash; w pozostałych filiach domyślne minimum wyniesie <strong>0</strong>.
+        </p>
+        <form method="post" action="{{ url_for('magazyn.dodaj_czesc') }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <div class="grid">
+                <label>
+                    Kategoria *
+                    <select name="kategoria_id" required>
+                        {% for kat in kategorie %}
+                            <option value="{{ kat.id }}">{{ kat.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Nazwa *<input type="text" name="nazwa" required placeholder="np. Świeca zapłonowa NGK"></label>
+                <label>Kod producenta *<input type="text" name="kod_producenta" required placeholder="np. BKUR6ET-10"></label>
+            </div>
+            <div class="grid">
+                <label>Kod OEM<input type="text" name="kod_oem"></label>
+                <label>Jednostka miary<input type="text" name="jednostka_miary" value="szt" maxlength="10"></label>
+                <label>Cena sprzedaży brutto (zł) *<input type="number" step="0.01" min="0" name="cena_sprzedazy_brutto" required></label>
+            </div>
+            <div class="grid">
+                {% if current_user.czy_admin %}
+                <label>
+                    Magazyn dla stanu minimalnego
+                    <select name="serwis_id">
+                        {% for s in serwisy %}
+                            <option value="{{ s.id }}" {% if wybrany_serwis and wybrany_serwis.id == s.id %}selected{% endif %}>{{ s.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% else %}
+                <input type="hidden" name="serwis_id" value="{{ current_user.aktywny_serwis_id }}">
+                <label>
+                    Twój magazyn (lokalne minimum)
+                    <input type="text" value="{{ current_user.pracownik.serwis.nazwa if current_user.pracownik else '' }}" disabled>
+                </label>
+                {% endif %}
+                <label>
+                    Minimalna ilość w tym magazynie
+                    <input type="number" step="0.001" min="0" name="stan_minimalny" value="0">
+                </label>
+            </div>
+
+            <hr>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                <strong>Dostawcy tej części (opcjonalnie)</strong>
+                <button type="button" id="btn-add-dostawca" class="btn-sm outline secondary">+ Kolejny dostawca</button>
+            </div>
+            <div id="nowa-czesc-dostawcy">
+                <div class="grid dostawca-row">
+                    <select name="dostawca_id[]">
+                        <option value="">— wybierz dostawcę —</option>
+                        {% for d in dostawcy %}
+                            <option value="{{ d.id }}">{{ d.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="number" step="0.01" min="0" name="cena_zakupu_netto[]" placeholder="Cena zakupu netto (zł)">
+                    <input type="number" min="0" name="czas_dostawy_dni[]" value="1" placeholder="Dni dostawy">
+                </div>
+            </div>
+
+            <hr>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                <strong>Kompatybilne pojazdy (opcjonalnie)</strong>
+                <button type="button" id="btn-add-komp" class="btn-sm outline secondary">+ Kolejny pojazd</button>
+            </div>
+            <div id="nowa-czesc-komp">
+                <div class="komp-row" style="margin-bottom:0.5rem;">
+                    <div class="grid">
+                        <input type="text" name="komp_marka[]" placeholder="Marka (np. Audi)">
+                        <input type="text" name="komp_model[]" placeholder="Model (np. A4 B6)">
+                        <input type="text" name="komp_kod_silnika[]" placeholder="Kod silnika (np. ALT)">
+                    </div>
+                    <div class="grid">
+                        <input type="number" name="komp_pojemnosc_cm3[]" placeholder="Pojemność cm³">
+                        <input type="number" name="komp_rok_od[]" placeholder="Rok od">
+                        <input type="number" name="komp_rok_do[]" placeholder="Rok do">
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-sm" style="margin-top:0.5rem;">Zapisz część i zsynchronizuj z siecią</button>
+        </form>
+    </article>
+</details>
+<script>
+(() => {
+    const btnD = document.getElementById("btn-add-dostawca");
+    const boxD = document.getElementById("nowa-czesc-dostawcy");
+    if (btnD && boxD) {
+        btnD.addEventListener("click", () => {
+            const tpl = boxD.querySelector(".dostawca-row").cloneNode(true);
+            tpl.querySelectorAll("input, select").forEach(el => {
+                if (el.name === "czas_dostawy_dni[]") el.value = "1";
+                else el.value = "";
+            });
+            boxD.appendChild(tpl);
+        });
+    }
+    const btnK = document.getElementById("btn-add-komp");
+    const boxK = document.getElementById("nowa-czesc-komp");
+    if (btnK && boxK) {
+        btnK.addEventListener("click", () => {
+            const tpl = boxK.querySelector(".komp-row").cloneNode(true);
+            tpl.querySelectorAll("input").forEach(el => el.value = "");
+            boxK.appendChild(tpl);
+        });
+    }
+})();
+</script>
+{% endif %}
+
+<form method="get" action="{{ url_for('magazyn.stany') }}">
+    <div class="grid">
+        <label>
+            Szukaj części
+            <input type="search" name="q" value="{{ q }}" placeholder="Nazwa, kod prod., OEM, kategoria...">
+        </label>
+        <label>
+            Szukaj po kompatybilnym pojeździe
+            <input type="search" name="pojazd" value="{{ pojazd_q }}" placeholder="np. Audi A4, Octavia, DPCA, ALT, 2021...">
+        </label>
+        {% if current_user.czy_admin %}
+        <label>
+            Magazyn
+            <select name="serwis">
+                {% for s in serwisy %}
+                    <option value="{{ s.id }}" {% if serwis_param == s.id|string %}selected{% endif %}>{{ s.nazwa }}</option>
+                {% endfor %}
+                <option value="all" {% if serwis_param == 'all' %}selected{% endif %}>Wszystkie filie (cała sieć)</option>
+            </select>
+        </label>
+        {% endif %}
+    </div>
+    <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem;">
+        <label style="margin:0; display:flex; align-items:center; gap:0.4rem;">
+            <input type="checkbox" name="tylko_braki" value="1" {% if tylko_braki %}checked{% endif %}>
+            Tylko braki / poniżej minimum
+        </label>
+        <button type="submit" class="btn-sm">Filtruj</button>
+        <a href="{{ url_for('magazyn.stany') }}" role="button" class="btn-sm outline secondary">Reset</a>
+    </div>
+</form>
+
+{% if tryb_filii %}
+{% for cz, ms in wyniki_filii %}
+{% set ilosc = ms.ilosc if ms else 0 %}
+{% set stan_min = ms.stan_minimalny if ms else 0 %}
+{% set ponizej = ilosc < stan_min %}
+<article class="{% if ponizej %}row-low-stock{% endif %}" style="margin-bottom:1rem;">
+    <header style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <div>
+            <strong>{{ cz.nazwa }}</strong>
+            <span class="muted">&middot; {{ cz.kategoria.nazwa }} &middot; <code>{{ cz.kod_producenta }}</code>{% if cz.kod_oem %} &middot; OEM: <code>{{ cz.kod_oem }}</code>{% endif %} &middot; {{ "%.2f"|format(cz.cena_sprzedazy_brutto) }} zł brutto</span>
+        </div>
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <span class="badge {% if ponizej %}badge-oczekuje_na_czesci{% elif ilosc == 0 %}badge-przyjete{% else %}badge-gotowe{% endif %}">
+                Stan lokalny: {{ "%.3f"|format(ilosc) }} {{ cz.jednostka_miary }}
+            </span>
+            {% if current_user.czy_admin or current_user.aktywny_serwis_id == wybrany_serwis.id %}
+            <form method="post" action="{{ url_for('magazyn.aktualizuj_minimum') }}" class="inline-form" style="display:flex; gap:0.25rem; align-items:center;">
+                <input type="hidden" name="serwis_id" value="{{ wybrany_serwis.id }}">
+                <input type="hidden" name="czesc_id" value="{{ cz.id }}">
+                <span class="muted">Min:</span>
+                <input type="number" step="0.001" min="0" name="stan_minimalny" value="{{ stan_min }}" style="width:4.8rem; margin:0; padding:0.2rem 0.4rem;">
+                <button type="submit" class="outline">Zapisz min.</button>
+            </form>
+            {% else %}
+                <span class="muted">Min: {{ "%.3f"|format(stan_min) }}</span>
+            {% endif %}
+        </div>
+    </header>
+
+    {% set dostawy_poz = dostawy_w_drodze.get(cz.id, []) %}
+    {% set mm_poz = mm_w_drodze.get(cz.id, []) %}
+    {% if dostawy_poz or mm_poz %}
+    <div class="alert alert-warning" style="margin-bottom:0.85rem;">
+        <strong>Oczekujące uzupełnienia / zamówienia w drodze:</strong>
+        <ul style="margin:0.4rem 0 0 1.1rem; padding:0;">
+            {% for item in dostawy_poz %}
+            <li style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.35rem;">
+                <span>
+                    Dostawa <strong>#{{ item.dostawa.id }}</strong> ({{ item.dostawa.dostawca.nazwa }}{% if item.dostawa.nr_faktury_dostawcy %}, <code>{{ item.dostawa.nr_faktury_dostawcy }}</code>{% endif %}) &mdash;
+                    <strong>+{{ "%.3f"|format(item.ilosc_pozostala) }} {{ cz.jednostka_miary }}</strong>
+                </span>
+                {% if current_user.czy_admin or current_user.aktywny_serwis_id == wybrany_serwis.id %}
+                <form method="post" action="{{ url_for('logistyka.przyjmij_dostawe', dostawa_id=item.dostawa.id) }}" class="inline-form">
+                    <input type="hidden" name="next" value="{{ request.full_path }}">
+                    <button type="submit" class="btn-sm">Potwierdź odbiór dostawy (+{{ "%.0f"|format(item.ilosc_pozostala) }} {{ cz.jednostka_miary }})</button>
+                </form>
+                {% endif %}
+            </li>
+            {% endfor %}
+            {% for item in mm_poz %}
+            <li style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.35rem;">
+                <span>
+                    Przesunięcie MM <strong>#{{ item.przesuniecie.id }}</strong> (z {{ item.przesuniecie.serwis_zrodlowy.nazwa }}) &mdash;
+                    <strong>+{{ "%.3f"|format(item.ilosc) }} {{ cz.jednostka_miary }}</strong>
+                </span>
+                {% if current_user.czy_admin or current_user.aktywny_serwis_id == wybrany_serwis.id %}
+                <span style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                    <form method="post" action="{{ url_for('logistyka.odbierz_mm', przesuniecie_id=item.przesuniecie.id) }}" class="inline-form">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn-sm">Potwierdź odbiór MM (+{{ "%.0f"|format(item.ilosc) }} {{ cz.jednostka_miary }})</button>
+                    </form>
+                    <form method="post" action="{{ url_for('logistyka.odrzuc_mm', przesuniecie_id=item.przesuniecie.id) }}" class="inline-form">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn-sm outline secondary">Odrzuć</button>
+                    </form>
+                </span>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <div class="grid">
+        <div>
+            <strong style="font-size:0.9rem;">Kompatybilne pojazdy ({{ cz.kompatybilne_pojazdy | length }})</strong>
+            <ul style="margin:0.35rem 0 0.5rem 1rem; font-size:0.88rem;">
+                {% for k in cz.kompatybilne_pojazdy %}
+                <li>
+                    {{ k.etykieta }}
+                    {% if current_user.moze_obslugiwac_logistyke %}
+                    <form method="post" action="{{ url_for('magazyn.usun_kompatybilnosc', komp_id=k.id) }}" class="inline-form">
+                        <input type="hidden" name="serwis" value="{{ serwis_param }}">
+                        <button type="submit" class="outline secondary" style="padding:0.05rem 0.35rem; font-size:0.75rem;">&times;</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% else %}
+                <li class="muted">Brak przypisanych pojazdów (część nie pokaże się mechanikowi w wyszukiwarce!).</li>
+                {% endfor %}
+            </ul>
+            {% if current_user.moze_obslugiwac_logistyke %}
+            <details style="margin:0;">
+                <summary role="button" class="outline secondary btn-sm">+ Dodaj kompatybilny pojazd</summary>
+                <form method="post" action="{{ url_for('magazyn.dodaj_kompatybilnosc', czesc_id=cz.id) }}" style="margin-top:0.5rem;">
+                    <input type="hidden" name="serwis" value="{{ serwis_param }}">
+                    <div class="grid">
+                        <input type="text" name="marka" placeholder="Marka *" required>
+                        <input type="text" name="model" placeholder="Model *" required>
+                    </div>
+                    <div class="grid">
+                        <input type="text" name="kod_silnika" placeholder="Kod silnika (opcj.)">
+                        <input type="number" name="pojemnosc_cm3" placeholder="Pojemność cm³">
+                    </div>
+                    <div class="grid">
+                        <input type="number" name="rok_od" placeholder="Rok od">
+                        <input type="number" name="rok_do" placeholder="Rok do">
+                    </div>
+                    <button type="submit" class="btn-sm">Zapisz pojazd</button>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+
+        <div>
+            <strong style="font-size:0.9rem;">Dostawcy tej części ({{ cz.dostawcy_czesci | length }})</strong>
+            <ul style="margin:0.35rem 0 0.5rem 1rem; font-size:0.88rem;">
+                {% for dc in cz.dostawcy_czesci %}
+                <li>
+                    <strong>{{ dc.dostawca.nazwa }}</strong> &mdash; {{ "%.2f"|format(dc.cena_zakupu_netto) }} zł netto ({{ dc.czas_dostawy_dni }} dni)
+                    {% if current_user.moze_obslugiwac_logistyke %}
+                    <form method="post" action="{{ url_for('magazyn.usun_dostawce_czesci', czesc_id=cz.id, dostawca_id=dc.dostawca_id) }}" class="inline-form">
+                        <input type="hidden" name="serwis" value="{{ serwis_param }}">
+                        <button type="submit" class="outline secondary" style="padding:0.05rem 0.35rem; font-size:0.75rem;">&times;</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% else %}
+                <li class="muted">Brak przypisanych dostawców.</li>
+                {% endfor %}
+            </ul>
+            {% if current_user.moze_obslugiwac_logistyke %}
+            <details style="margin:0;">
+                <summary role="button" class="outline secondary btn-sm">+ Przypisz / aktualizuj dostawcę</summary>
+                <form method="post" action="{{ url_for('magazyn.dodaj_dostawce_czesci', czesc_id=cz.id) }}" style="margin-top:0.5rem;">
+                    <input type="hidden" name="serwis" value="{{ serwis_param }}">
+                    <select name="dostawca_id" required>
+                        {% for d in dostawcy %}
+                            <option value="{{ d.id }}">{{ d.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="grid">
+                        <input type="number" step="0.01" min="0" name="cena_zakupu_netto" placeholder="Cena netto zł *" required>
+                        <input type="number" min="0" name="czas_dostawy_dni" value="1" placeholder="Dni dostawy" required>
+                    </div>
+                    <button type="submit" class="btn-sm">Zapisz ofertę dostawcy</button>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if current_user.moze_obslugiwac_logistyke %}
+    <details style="margin:0.75rem 0 0 0;">
+        <summary class="muted" style="font-size:0.85rem;">Edytuj dane części (synchronizowane w całej sieci)</summary>
+        <form method="post" action="{{ url_for('magazyn.edytuj_czesc', czesc_id=cz.id) }}" style="margin-top:0.5rem;">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <div class="grid">
+                <label>
+                    Kategoria *
+                    <select name="kategoria_id" required>
+                        {% for kat in kategorie %}
+                            <option value="{{ kat.id }}" {% if kat.id == cz.kategoria_id %}selected{% endif %}>{{ kat.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Nazwa *<input type="text" name="nazwa" value="{{ cz.nazwa }}" required></label>
+                <label>Kod producenta *<input type="text" name="kod_producenta" value="{{ cz.kod_producenta }}" required></label>
+            </div>
+            <div class="grid">
+                <label>Kod OEM<input type="text" name="kod_oem" value="{{ cz.kod_oem or '' }}"></label>
+                <label>Jednostka miary<input type="text" name="jednostka_miary" value="{{ cz.jednostka_miary }}" maxlength="10"></label>
+                <label>Cena sprzedaży brutto (zł) *<input type="number" step="0.01" min="0" name="cena_sprzedazy_brutto" value="{{ cz.cena_sprzedazy_brutto }}" required></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz zmiany w sieci</button>
+        </form>
+    </details>
+    {% endif %}
+</article>
+{% else %}
+<p class="muted">Nie znaleziono części pasujących do filtrów.</p>
+{% endfor %}
+
+{% else %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Placówka</th>
+                <th>Część</th>
+                <th>Kompatybilne pojazdy</th>
+                <th>Dostawcy</th>
+                <th>Ilość / Min</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ms in stany %}
+            {% set ponizej = ms.ilosc < ms.stan_minimalny %}
+            <tr class="{% if ponizej %}row-low-stock{% endif %}">
+                <td>{{ ms.serwis.nazwa }}</td>
+                <td><strong>{{ ms.czesc.nazwa }}</strong><br><span class="muted">{{ ms.czesc.kod_producenta }}</span></td>
+                <td class="muted">
+                    {% for k in ms.czesc.kompatybilne_pojazdy %}
+                        &bull; {{ k.etykieta }}<br>
+                    {% else %}-{% endfor %}
+                </td>
+                <td class="muted">
+                    {% for dc in ms.czesc.dostawcy_czesci %}
+                        &bull; {{ dc.dostawca.nazwa }} ({{ "%.2f"|format(dc.cena_zakupu_netto) }} zł)<br>
+                    {% else %}-{% endfor %}
+                </td>
+                <td><strong>{{ "%.3f"|format(ms.ilosc) }}</strong> / {{ "%.3f"|format(ms.stan_minimalny) }} {{ ms.czesc.jednostka_miary }}</td>
+                <td>
+                    {% if ponizej %}
+                        <span class="badge badge-oczekuje_na_czesci">Poniżej minimum!</span>
+                    {% else %}
+                        <span class="badge badge-gotowe">OK</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="muted">Brak pozycji spełniających kryteria.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

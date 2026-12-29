@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Moja kolejka zadań (FIFO) — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>Moja kolejka zadań (FIFO) &mdash; {{ nazwa_filii }}</h2>
+
+<div class="filter-tabs">
+    <span class="muted">Widok kolejki:</span>
+    <a href="{{ url_for('main.index', zakres='moje') }}" role="button" class="btn-sm {% if zakres != 'moje' %}outline{% endif %}">Moje zadania i nowe diagnozy</a>
+    <a href="{{ url_for('main.index', zakres='filia') }}" role="button" class="btn-sm {% if zakres != 'filia' %}outline{% endif %}">Cała kolejka filii</a>
+</div>
+
+<article>
+    <header>
+        <strong>1. Do wykonania teraz (kolejka FIFO &mdash; najstarsze najpierw)</strong>
+    </header>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Kolejka</th>
+                    <th>Zlecenie</th>
+                    <th>Przyjęto</th>
+                    <th>Pojazd / Usterka</th>
+                    <th>Czynności do zrobienia</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for z in zadania_do_wykonania %}
+                <tr>
+                    <td><strong>#{{ loop.index }}</strong></td>
+                    <td>#{{ z.zlecenie_id }}</td>
+                    <td class="muted">{{ z.data_przyjecia.strftime("%Y-%m-%d %H:%M") if z.data_przyjecia else '-' }}</td>
+                    <td>
+                        <strong>{{ z.pojazd_nazwa }}</strong> ({{ z.nr_rejestracyjny }})<br>
+                        <span class="muted">{{ z.opis_usterki or 'Brak opisu' }}</span>
+                    </td>
+                    <td>
+                        {% set uslugi = uslugi_do_zrobienia.get(z.zlecenie_id, []) %}
+                        {% for u in uslugi %}
+                            &bull; {{ u.nazwa }} <span class="muted">({{ "%.2f"|format(u.planowane_rbg) }} RBG)</span><br>
+                        {% else %}
+                            <span class="muted">{% if z.status == 'przyjete' %}Do wstępnej diagnozy i kosztorysu{% else %}Wszystkie usługi wykonane — pobierz brakujące części{% endif %}</span>
+                        {% endfor %}
+                    </td>
+                    <td><span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span></td>
+                    <td class="actions-cell">
+                        <a href="{{ url_for('zlecenia.szczegoly', zlecenie_id=z.zlecenie_id) }}" role="button" class="btn-sm">Otwórz</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="muted">Brak aktywnych zadań do natychmiastowego wykonania.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
+
+<article>
+    <header>
+        <strong>2. Odłożone na później (oczekuje na części lub akceptację klienta)</strong>
+    </header>
+    <p class="muted">Te zlecenia automatycznie spadły niżej w kolejce. Gdy brakujące części trafią do magazynu lub klient zatwierdzi kosztorys, wrócą do górnej listy FIFO zgodnie z datą przyjęcia.</p>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Zlecenie</th>
+                    <th>Przyjęto</th>
+                    <th>Pojazd</th>
+                    <th>Powód wstrzymania</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for z in zadania_wstrzymane %}
+                <tr class="row-low-stock">
+                    <td>#{{ z.zlecenie_id }}</td>
+                    <td class="muted">{{ z.data_przyjecia.strftime("%Y-%m-%d %H:%M") if z.data_przyjecia else '-' }}</td>
+                    <td><strong>{{ z.pojazd_nazwa }}</strong> ({{ z.nr_rejestracyjny }})</td>
+                    <td>
+                        {% if z.status == 'oczekuje_na_czesci' %}
+                            {% for cz in czesci_oczekujace.get(z.zlecenie_id, []) %}
+                                &bull; {{ cz.nazwa }} ({{ "%.0f"|format(cz.ilosc) }} {{ cz.jednostka_miary }}) &mdash; <span class="muted">w drodze do magazynu</span><br>
+                            {% else %}
+                                <span class="muted">Oczekuje na dostarczenie części</span>
+                            {% endfor %}
+                        {% else %}
+                            <span class="muted">Oczekuje na decyzję klienta (kosztorys)</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span></td>
+                    <td class="actions-cell">
+                        <a href="{{ url_for('zlecenia.szczegoly', zlecenie_id=z.zlecenie_id) }}" role="button" class="btn-sm outline">Podgląd</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="muted">Brak odłożonych zleceń w kolejce.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
+{% endblock %}

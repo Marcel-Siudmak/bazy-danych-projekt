@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Dostawcy zewnętrzni — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>Zewnętrzni dostawcy części</h2>
+
+<details style="margin-bottom:1.25rem;">
+    <summary role="button" class="outline">+ Dodaj nowego dostawcę</summary>
+    <article>
+        <form method="post" action="{{ url_for('logistyka.dodaj_dostawce') }}">
+            <div class="grid">
+                <label>Nazwa dostawcy *<input type="text" name="nazwa" maxlength="100" required placeholder="np. MotoHurt Sp. z o.o."></label>
+                <label>NIP *<input type="text" name="nip" maxlength="15" required placeholder="np. 8991234567"></label>
+                <label>Telefon *<input type="text" name="telefon" maxlength="20" required placeholder="np. 71 300 40 50"></label>
+            </div>
+            <div class="grid">
+                <label>Email<input type="email" name="email" maxlength="100" placeholder="zamowienia@hurtownia.pl"></label>
+                <label>Termin płatności (dni)<input type="number" min="0" step="1" name="termin_platnosci_dni" value="14"></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz dostawcę</button>
+        </form>
+    </article>
+</details>
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nazwa dostawcy</th>
+                <th>NIP</th>
+                <th>Telefon</th>
+                <th>Email</th>
+                <th>Termin płatności</th>
+                <th>Aktywne dostawy{% if not current_user.czy_admin %} (Twoja filia){% endif %}</th>
+                <th>Zrealizowane{% if not current_user.czy_admin %} (Twoja filia){% endif %}</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in dostawcy %}
+            {% set st = statystyki.get(d.id, {'aktywne': 0, 'przyjete': 0}) %}
+            <tr>
+                <td>{{ d.id }}</td>
+                <td><strong>{{ d.nazwa }}</strong></td>
+                <td><code>{{ d.nip }}</code></td>
+                <td>{{ d.telefon }}</td>
+                <td>{{ d.email or '-' }}</td>
+                <td>{{ d.termin_platnosci_dni if d.termin_platnosci_dni is not none else 14 }} dni</td>
+                <td>
+                    {% if st.aktywne > 0 %}
+                        <span class="badge badge-zamowione">{{ st.aktywne }}</span>
+                    {% else %}
+                        0
+                    {% endif %}
+                </td>
+                <td>{{ st.przyjete }}</td>
+                <td>
+                    <details style="margin:0;">
+                        <summary role="button" class="outline secondary btn-sm" style="font-size:0.75rem; padding:0.15rem 0.5rem;">Edytuj</summary>
+                        <form method="post" action="{{ url_for('logistyka.edytuj_dostawce', dostawca_id=d.id) }}" style="margin-top:0.45rem; min-width:240px;">
+                            <label style="font-size:0.82rem;">
+                                Nazwa dostawcy *
+                                <input type="text" name="nazwa" value="{{ d.nazwa }}" maxlength="100" required style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                NIP *
+                                <input type="text" name="nip" value="{{ d.nip }}" maxlength="15" required style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Telefon *
+                                <input type="text" name="telefon" value="{{ d.telefon }}" maxlength="20" required style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Email
+                                <input type="email" name="email" value="{{ d.email or '' }}" maxlength="100" style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Termin płatności (dni)
+                                <input type="number" min="0" step="1" name="termin_platnosci_dni" value="{{ d.termin_platnosci_dni if d.termin_platnosci_dni is not none else 14 }}" style="margin:0.15rem 0 0.5rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <button type="submit" class="btn-sm">Zapisz</button>
+                        </form>
+                    </details>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="muted">Brak dostawców w bazie danych.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<p class="muted">Baza dostawców części jest współdzielona między wszystkimi placówkami sieci; statystyki dostaw dotyczą Twojej filii (administrator widzi całą sieć).</p>
+{% endblock %}

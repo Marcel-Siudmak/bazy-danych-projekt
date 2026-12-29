@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Historia serwisowa — Moje konto{% endblock %}
+
+{% block content %}
+<h2>Moje pojazdy i historia serwisowa</h2>
+
+{% if aktualne_naprawy %}
+<article id="sekcja-aktualne-naprawy" style="border: 2px solid var(--pico-primary);">
+    <header>
+        <strong>Aktualne naprawy w serwisie ({{ aktualne_naprawy | length }})</strong>
+    </header>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Nr</th>
+                    <th>Pojazd</th>
+                    <th>Placówka</th>
+                    <th>Przyjęto</th>
+                    <th>Status</th>
+                    <th>Postęp</th>
+                    <th>Est. / Aktualny koszt</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for z in aktualne_naprawy %}
+                <tr>
+                    <td>#{{ z.zlecenie_id }}</td>
+                    <td><strong>{{ z.pojazd_nazwa }}</strong><br><span class="muted">{{ z.nr_rejestracyjny }}</span></td>
+                    <td>{{ z.serwis_nazwa }}</td>
+                    <td>{{ z.data_przyjecia.strftime("%Y-%m-%d %H:%M") if z.data_przyjecia else '-' }}</td>
+                    <td>
+                        <span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span>
+                        {% if z.status == 'do_akceptacji' %}
+                            <br><span class="muted"><strong>{% if z.kosztorys_zatwierdzony %}Nowe propozycje (+{{ "%.2f"|format(z.koszt_dodatkowy) }} zł){% else %}Wymaga Twojej decyzji{% endif %}</strong></span>
+                        {% endif %}
+                    </td>
+                    <td class="muted">
+                        Usługi: {{ z.uslugi_wykonane }}/{{ z.uslugi_razem }}<br>
+                        Części: {{ z.czesci_pobrane }}/{{ z.czesci_razem }}
+                    </td>
+                    <td><strong>{{ "%.2f"|format(z.koszt_calkowity) }} zł</strong></td>
+                    <td class="actions-cell">
+                        <a href="{{ url_for('main.moje_zlecenie', zlecenie_id=z.zlecenie_id) }}" role="button" class="btn-sm {% if z.status not in ['do_akceptacji', 'gotowe'] %}outline{% endif %}">
+                            {% if z.status == 'do_akceptacji' %}Zobacz i zatwierdź{% elif z.status == 'gotowe' %}Gotowe &mdash; szczegóły{% else %}Śledź naprawę{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
+{% endif %}
+
+<section id="sekcja-historia-serwisowa">
+    <h3>Historia serwisowa moich pojazdów</h3>
+    {% for entry in historia_pojazdow %}
+    {% set p = entry.pojazd %}
+    <article>
+        <header style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <div>
+                <strong>{{ p.marka }} {{ p.model }}</strong> &mdash; <code>{{ p.nr_rejestracyjny }}</code>
+                <span class="muted">&middot; VIN: <code>{{ p.vin }}</code> &middot; {{ p.rok_produkcji }}{% if p.kod_silnika %} &middot; {{ p.kod_silnika }}{% endif %}{% if p.pojemnosc_cm3 %} ({{ p.pojemnosc_cm3 }} cm³){% endif %}</span>
+            </div>
+            <div class="muted">
+                Zakończone wizyty: <strong>{{ entry.liczba_wizyt }}</strong>
+                {% if entry.ostatni_przebieg is not none %}&middot; Ost. przebieg: <strong>{{ entry.ostatni_przebieg }} km</strong>{% endif %}
+            </div>
+        </header>
+
+        <div class="alert alert-info" style="font-size:0.88rem; margin-bottom:0.85rem;">
+            {% if entry.graniczne_zlecenie %}
+                Historia serwisowa tego pojazdu (VIN <code>{{ p.vin }}</code>) jest widoczna do momentu Twojej najnowszej naprawy:
+                <strong>zlecenie #{{ entry.graniczne_zlecenie.zlecenie_id }}</strong> z dnia
+                <strong>{{ entry.graniczne_zlecenie.data_przyjecia.strftime("%Y-%m-%d %H:%M") }}</strong>.
+                Naprawy zlecone przez inne osoby są zanonimizowane (bez danych zlecającego i kwot).
+            {% else %}
+                Nie masz jeszcze zleconych napraw dla tego pojazdu &mdash; historia serwisowa (VIN <code>{{ p.vin }}</code>)
+                będzie widoczna po przyjęciu Twojego pierwszego zlecenia (do momentu najnowszej naprawy zleconej przez Ciebie).
+            {% endif %}
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nr</th>
+                        <th>Data wizyty</th>
+                        <th>Przebieg</th>
+                        <th>Placówka</th>
+                        <th>Zakres usług</th>
+                        <th>Status</th>
+                        <th>Koszt łączny</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for z in entry.zlecenia_historyczne %}
+                    {% set moje = (z.klient_id == current_user.klient_id) %}
+                    <tr>
+                        <td>#{{ z.zlecenie_id }}</td>
+                        <td>
+                            {{ z.data_zakonczenia.strftime("%Y-%m-%d") if z.data_zakonczenia else (z.data_przyjecia.strftime("%Y-%m-%d") if z.data_przyjecia else '-') }}
+                        </td>
+                        <td>{{ z.przebieg_przy_przyjeciu }} km</td>
+                        <td>{{ z.serwis_nazwa }}</td>
+                        <td>
+                            {% set uslugi = uslugi_per_zlecenie.get(z.zlecenie_id, []) %}
+                            {% if uslugi %}
+                                {% for u in uslugi %}
+                                    {{ u.nazwa }}{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            {% else %}
+                                <span class="muted">{{ z.opis_usterki or '-' }}</span>
+                            {% endif %}
+                            <br>
+                            <span class="muted">{% if moje %}Moje zlecenie{% else %}Zlecone przez innego klienta (zanonimizowane){% endif %}</span>
+                        </td>
+                        <td><span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span></td>
+                        <td>
+                            {% if moje %}
+                                <strong>{{ "%.2f"|format(z.koszt_calkowity) }} zł</strong>
+                            {% else %}
+                                <span class="muted">&mdash; (zanonimizowane)</span>
+                            {% endif %}
+                        </td>
+                        <td class="actions-cell">
+                            <a href="{{ url_for('main.moje_zlecenie', zlecenie_id=z.zlecenie_id) }}" role="button" class="btn-sm outline">Szczegóły</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="muted">Brak zakończonych wizyt w historii serwisowej tego pojazdu.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+    {% else %}
+    <p class="muted">Nie masz jeszcze przypisanych pojazdów.</p>
+    {% endfor %}
+</section>
+{% endblock %}

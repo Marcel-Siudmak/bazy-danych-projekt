@@ -1,13 +1,157 @@
 {% extends "base.html" %}
+{% block title %}Dashboard — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Strona Główna</h2>
-<p>Status: Aplikacja działa poprawnie w architekturze modułowej (Flask + PostgreSQL).</p>
-<ul>
-    <li><a href="/klienci/">Moduł: Klienci i Pojazdy</a></li>
-    <li><a href="/zlecenia/">Moduł: Warsztat i Zlecenia</a></li>
-    <li><a href="/magazyn/">Moduł: Magazyn i Części</a></li>
-    <li><a href="/organizacja/">Moduł: Struktura Organizacyjna i Personel</a></li>
-    <li><a href="/logistyka/">Moduł: Dostawcy i Przesunięcia MM</a></li>
-</ul>
+<h2>{% if current_user.czy_admin %}Dashboard operacyjny sieci{% else %}Dashboard placówki: {{ nazwa_filii }}{% endif %}</h2>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="label">Przychód z zakończonych zleceń</div>
+        <div class="value">{{ "%.2f"|format(suma_przychod) }} zł</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">Aktywne zlecenia ({% if current_user.czy_admin %}cała sieć{% else %}Twoja filia{% endif %})</div>
+        <div class="value">{{ suma_aktywne }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">Zakończone zlecenia ({% if current_user.czy_admin %}cała sieć{% else %}Twoja filia{% endif %})</div>
+        <div class="value">{{ suma_zakonczone }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">Alerty magazynowe ({% if current_user.czy_admin %}cała sieć{% else %}Twoja filia{% endif %})</div>
+        <div class="value">{{ alerty | length }}</div>
+    </div>
+</div>
+
+<article>
+    <header>
+        <strong>Raport przychodów placówek</strong>
+        <span class="muted"> (źródło: funkcja SQL <code>fn_raport_przychodow_serwisu</code>)</span>
+    </header>
+    <form method="get" action="{{ url_for('main.index') }}">
+        <div class="grid">
+            <label>
+                Data od
+                <input type="date" name="data_od" value="{{ data_od }}">
+            </label>
+            <label>
+                Data do
+                <input type="date" name="data_do" value="{{ data_do }}">
+            </label>
+            <div style="display:flex; align-items:end; gap:0.5rem; padding-bottom: var(--pico-spacing);">
+                <button type="submit" class="btn-sm">Filtruj okres</button>
+                {% if data_od or data_do %}
+                    <a href="{{ url_for('main.index') }}" role="button" class="outline secondary btn-sm">Wyczyść</a>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Placówka</th>
+                    <th>Miasto</th>
+                    <th>Wszystkie</th>
+                    <th>Aktywne</th>
+                    <th>Zakończone</th>
+                    <th>Robocizna</th>
+                    <th>Części</th>
+                    <th>Łączny przychód*</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in raport %}
+                <tr>
+                    <td>{{ r.serwis_nazwa }}</td>
+                    <td>{{ r.miasto }}</td>
+                    <td>{{ r.liczba_zlecen_wszystkich }}</td>
+                    <td>{{ r.liczba_zlecen_aktywnych }}</td>
+                    <td>{{ r.liczba_zlecen_zakonczonych }}</td>
+                    <td>{{ "%.2f"|format(r.przychod_robocizna) }} zł</td>
+                    <td>{{ "%.2f"|format(r.przychod_czesci) }} zł</td>
+                    <td><strong>{{ "%.2f"|format(r.przychod_calkowity) }} zł</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted" style="margin-bottom:0;">* Przychód liczony jest dla zleceń o statusie <code>gotowe</code> i <code>wydane</code>.</p>
+</article>
+
+<div class="grid">
+    <article>
+        <header>
+            <strong>Alerty magazynowe poniżej minimum</strong>
+            <span class="muted"> (widok <code>v_alerty_magazynowe</code>)</span>
+        </header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Filia</th>
+                        <th>Część</th>
+                        <th>Stan / Min</th>
+                        <th>Brak</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in alerty %}
+                    <tr class="row-low-stock">
+                        <td>{{ a.serwis_nazwa }}</td>
+                        <td>{{ a.czesc_nazwa }}<br><span class="muted">{{ a.kod_producenta }}</span></td>
+                        <td><strong>{{ "%.0f"|format(a.ilosc) }}</strong> / {{ "%.0f"|format(a.stan_minimalny) }} {{ a.jednostka_miary }}</td>
+                        <td><span class="badge badge-oczekuje_na_czesci">-{{ "%.0f"|format(a.brakujaca_ilosc) }} {{ a.jednostka_miary }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="muted">Brak braków magazynowych poniżej stanu minimalnego.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <footer>
+            {% if current_user.czy_admin %}
+                <a href="{{ url_for('magazyn.stany', tylko_braki=1) }}">Zobacz wszystkie braki w sieci &rarr;</a>
+            {% else %}
+                <a href="{{ url_for('magazyn.stany', tylko_braki=1) }}">Zobacz braki w mojej filii &rarr;</a>
+            {% endif %}
+        </footer>
+    </article>
+
+    <article>
+        <header>
+            <strong>Bieżące zlecenia</strong>
+            <span class="muted"> (widok <code>v_podsumowanie_zlecen</code>)</span>
+        </header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Pojazd</th>
+                        <th>Status</th>
+                        <th>Kwota</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for z in aktywne_zlecenia %}
+                    <tr>
+                        <td>#{{ z.zlecenie_id }}</td>
+                        <td>{{ z.pojazd_nazwa }}<br><span class="muted">{{ z.nr_rejestracyjny }} &middot; {{ z.serwis_nazwa }}</span></td>
+                        <td><span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span></td>
+                        <td>{{ "%.2f"|format(z.koszt_calkowity) }} zł</td>
+                        <td class="actions-cell"><a href="{{ url_for('zlecenia.szczegoly', zlecenie_id=z.zlecenie_id) }}" class="btn-sm outline" role="button">Otwórz</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="muted">Brak aktywnych zleceń.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <footer>
+            <a href="{{ url_for('zlecenia.index') }}">Pełna lista zleceń &rarr;</a>
+        </footer>
+    </article>
+</div>
 {% endblock %}

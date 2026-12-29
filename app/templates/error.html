@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Błąd {{ kod }} — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<article>
+    <header>
+        <h2>Błąd {{ kod }}: {{ tytul }}</h2>
+    </header>
+    <p>{{ opis }}</p>
+    <footer>
+        <a href="{{ url_for('main.index') }}" role="button" class="btn-sm">Powrót na stronę główną</a>
+    </footer>
+</article>
+{% endblock %}

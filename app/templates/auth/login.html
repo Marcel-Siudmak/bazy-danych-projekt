@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Logowanie — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<div class="grid">
+    <article>
+        <header>
+            <h2>Logowanie do systemu</h2>
+        </header>
+        {% if krok == "identyfikator" %}
+        <form method="post" action="{{ url_for('auth.login', next=next_url or None) }}">
+            <input type="hidden" name="krok" value="identyfikator">
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <label for="identyfikator">
+                Login lub numer telefonu
+                <input type="text" id="identyfikator" name="identyfikator" placeholder="np. kierownik lub 501 999 888" required autofocus>
+            </label>
+            <button type="submit">Dalej</button>
+        </form>
+        {% elif krok == "kod_sms" %}
+        <p>
+            Na numer <strong>{{ flow.telefon }}</strong> wysłano kod weryfikacyjny
+            <span class="muted">(tryb testowy &mdash; wpisz dowolny kod)</span>.
+        </p>
+        <form method="post" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="krok" value="kod_sms">
+            <label for="kod">
+                Kod weryfikacyjny
+                <input type="text" id="kod" name="kod" placeholder="Wpisz kod z SMS" required autofocus>
+            </label>
+            <button type="submit">Potwierdź kod</button>
+        </form>
+        <p style="margin-top:0.75rem; margin-bottom:0;">
+            <a href="{{ url_for('auth.login', reset=1) }}">&larr; Zmień login / numer telefonu</a>
+        </p>
+        {% elif krok == "ustaw_konto" %}
+        <p>
+            Pierwsze logowanie numerem <strong>{{ flow.telefon }}</strong> &mdash; ustaw swój login i hasło.
+        </p>
+        <form method="post" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="krok" value="ustaw_konto">
+            <label for="nowy_login">
+                Login
+                <input type="text" id="nowy_login" name="nowy_login" placeholder="np. jan.kowalski" required autofocus>
+            </label>
+            <label for="nowe_haslo">
+                Hasło
+                <input type="password" id="nowe_haslo" name="nowe_haslo" placeholder="Ustaw hasło" required>
+            </label>
+            <button type="submit">Zapisz i zaloguj się</button>
+        </form>
+        <p style="margin-top:0.75rem; margin-bottom:0;">
+            <a href="{{ url_for('auth.login', reset=1) }}">&larr; Anuluj / zmień numer</a>
+        </p>
+        {% elif krok == "haslo" %}
+        <p class="muted" style="margin-bottom:0.75rem;">
+            Konto: <strong>{{ flow.etykieta }}</strong>
+        </p>
+        <form method="post" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="krok" value="haslo">
+            <label for="haslo">
+                Hasło
+                <input type="password" id="haslo" name="haslo" placeholder="Wpisz hasło" required autofocus>
+            </label>
+            <button type="submit">Zaloguj się</button>
+        </form>
+        <p style="margin-top:0.75rem; margin-bottom:0;">
+            <a href="{{ url_for('auth.login', reset=1) }}">&larr; Zmień login / numer telefonu</a>
+        </p>
+        {% endif %}
+    </article>
+
+    <article>
+        <header>
+            <h3>Konta testowe (z pliku <code>init.sql</code>)</h3>
+        </header>
+        <p class="muted">Hasło dla wszystkich kont testowych z <code>sql/init.sql</code>: <code>haslo123</code></p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Login / Telefon</th>
+                        <th>Rola / Stanowisko</th>
+                        <th>Placówka</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>admin</code></td><td>Administrator systemu</td><td>Cała sieć</td></tr>
+                    <tr><td><code>kierownik</code></td><td>Kierownik serwisu</td><td>Serwis Centralny - Hub</td></tr>
+                    <tr><td><code>doradca</code></td><td>Doradca serwisowy</td><td>Serwis Centralny - Hub</td></tr>
+                    <tr><td><code>mechanik</code></td><td>Mechanik / Diagnosta</td><td>Serwis Centralny - Hub</td></tr>
+                    <tr><td><code>kierownik2</code></td><td>Kierownik serwisu</td><td>Filia Południe</td></tr>
+                    <tr><td><code>mechanik2</code></td><td>Mechanik / Diagnosta</td><td>Filia Południe</td></tr>
+                    <tr><td><code>magazynier</code></td><td>Magazynier / Logistyk</td><td>Serwis Centralny - Hub</td></tr>
+                    <tr><td><code>magazynier2</code></td><td>Magazynier / Logistyk</td><td>Filia Południe</td></tr>
+                    <tr><td><code>klient</code><br><span class="muted">tel: 501 999 888</span></td><td>Klient (Jan Kowalski)</td><td>Tylko własne auta</td></tr>
+                    <tr><td><code>klient2</code><br><span class="muted">tel: 502 777 666</span></td><td>Klient (Marek Nowak / B2B)</td><td>Tylko własne auta</td></tr>
+                    <tr><td><code>71 400 50 60</code></td><td>Klient (Auto-Flota) &mdash; <em>pierwsze logowanie / aktywacja kodem</em></td><td>Tylko własne auta</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+</div>
+{% endblock %}

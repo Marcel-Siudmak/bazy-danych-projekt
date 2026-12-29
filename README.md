@@ -60,23 +60,24 @@ Nie duplikujemy widoków dla każdej roli osobno. Aplikacja dzieli się na **dwi
 | Login testowy (`init.sql`) | Rola / Stanowisko | Zakres danych | Uprawnienia w aplikacji |
 | :--- | :--- | :--- | :--- |
 | `klient` | Klient | Tylko własne (`klient_id`) | Podgląd własnych aut, historii napraw, statusów i kwot do zapłaty (tylko odczyt). |
-| `mechanik` | Pracownik — Mechanik | Swoja filia (`serwis_id`) | Podgląd zleceń filii i stanów magazynowych; dopisywanie wykonanych usług (RBG), pobieranie części do zlecenia, zmiana statusu naprawy (`w_trakcie`, `oczekuje_na_czesci`, `gotowe`). |
-| `doradca` | Pracownik — Doradca | Swoja filia (`serwis_id`) | Rejestracja klientów i pojazdów, otwieranie nowych zleceń, podgląd wyceny naprawy, wydawanie aut (`wydane`). |
+| `mechanik` / `mechanik2` | Pracownik — Mechanik | Swoja filia (`serwis_id`) | Kolejka zadań FIFO (bez kwot), diagnoza/kosztorys z wyszukiwarką live **kompatybilnych części**, pobieranie części z magazynu lokalnego, oznaczanie usług jako wykonanych (realne RBG). |
+| `magazynier` / `magazynier2` | Pracownik — Magazynier / Logistyk | Swoja filia (`serwis_id`) | Główny panel magazynu (`/magazyn/stany`): wyszukiwanie po pojeździe/silniku, kompatybilne pojazdy, dostawcy części, zmiana `stan_minimalny` oraz pełna kontrola dostaw zewnętrznych i przesunięć MM. |
+| `doradca` | Pracownik — Doradca | Swoja filia (`serwis_id`) | Rejestracja klientów i pojazdów, otwieranie nowych zleceń, podgląd wyceny naprawy, wydawanie aut (`wydane`) i anulowanie zleceń. |
 | `kierownik` | Pracownik — Kierownik | Swoja filia (`serwis_id`) | Uprawnienia doradcy/mechanika w filii + przyjmowanie dostaw od hurtowni, wysyłanie i odbieranie przesunięć MM, zarządzanie kadrą filii i raporty przychodów. |
 | `admin` | Administrator | Cała sieć | Pełny dostęp do wszystkich filii, zarządzanie placówkami oraz globalnym katalogiem części i usług. |
 
-*(Wszystkie konta testowe w `sql/init.sql` mają ustawiony ten sam hash hasła testowego).*
+*(Hasło testowe dla wszystkich kont w `sql/init.sql` to `haslo123`).*
 
 ---
 
 ## Przykładowe przepływy biznesowe
 
-### Przepływ A: Standardowa obsługa naprawy samochodu
-1. **Przyjęcie auta (`doradca`):** Klient przyjeżdża samochodem do Serwisu Centralnego. Doradca wyszukuje auto (lub rejestruje nowe), wpisuje przebieg oraz opis usterki i otwiera zlecenie ze statusem `przyjete`.
-2. **Naprawa na hali (`mechanik`):** Mechanik otwiera zlecenie, zmienia status na `w_trakcie`, dopisuje usługę z katalogu (np. *Wymiana oleju*, `0.75` RBG) oraz pobiera część (*Filtr oleju — 1 szt.*).
-   - **Wyzwalacz w bazie (`TRIGGER`):** PostgreSQL automatycznie weryfikuje stan części w magazynie tej filii i odejmuje `1 szt.` z tabeli `magazyn_stany`. Przy próbie pobrania ponad dostępny stan baza przerywa transakcję (`RAISE EXCEPTION`), a aplikacja wyświetla komunikat o braku towaru.
-3. **Zakończenie i wydanie (`mechanik` -> `doradca`):** Mechanik oznacza zlecenie jako `gotowe` (drugi `TRIGGER` automatycznie zapisuje `data_zakonczenia`). Doradca odczytuje gotowe podsumowanie kosztów z widoku SQL (`v_podsumowanie_zlecen`) i przy odbiorze kluczyków ustawia status `wydane`.
-4. **Wgląd klienta (`klient`):** Klient loguje się na swoje konto i widzi zakończone zlecenie wraz z wyszczególnionym kosztem robocizny i użytych części.
+### Przepływ A: Pełny cykl naprawy (diagnoza -> kosztorys -> akceptacja -> realizacja)
+1. **Przyjęcie auta (`doradca`):** Doradca rejestruje klienta (osobę prywatną lub firmę — dla firmy imię i nazwisko nie są wymagane) wraz z opcjonalnym **kontem logowania online**, przypisuje pojazd i otwiera zlecenie (`przyjete`).
+2. **Wstępna diagnoza i kosztorys (`mechanik`):** Mechanik wybiera planowane usługi (z szacowanym czasem RBG) oraz szuka części w **wyszukiwarce wszystkich części katalogowych** (również ze stanem `0`). Na tym etapie nic nie schodzi z magazynu. Gdy lista jest gotowa, wysyła kosztorys do klienta (`do_akceptacji`).
+3. **Decyzja klienta (`klient` lub `doradca` w imieniu klienta):** Klient w swoim panelu widzi przewidywane usługi, części oraz estymowany koszt łączny i może **zatwierdzić kosztorys** albo **wycofać (anulować) zlecenie**. W momencie akceptacji PostgreSQL (`sp_zatwierdz_kosztorys`) **automatycznie sprawdza wolny stan lokalnego magazynu** dla każdej części i przy braku od razu tworzy **przesunięcie MM** (z nadmiaru innej filii) albo **zamówienie zewnętrzne (dostawę)** u dostawcy — zlecenie przechodzi wtedy w `oczekuje_na_czesci`.
+4. **Realizacja i automatyczne statusy (`mechanik`):** Po akceptacji mechanik nie zajmuje się logistyką ani zamawianiem — może po prostu dodawać/usuwać pozycje (nowa propozycja po akceptacji automatycznie wraca na `do_akceptacji`), **pobierać dostępne części wyłącznie z lokalnego magazynu** (`fn_pobierz_czesc_z_magazynu`) oraz oznaczać usługi jako **Wykonane** wraz z rzeczywistymi RBG. Gdy kierownik odbierze MM lub przyjmie dostawę, części trafiają do magazynu lokalnego, a zlecenie wraca na `w_trakcie` (na górę kolejki FIFO mechanika). Gdy wszystkie usługi są wykonane, a wszystkie części pobrane, baza (`fn_przelicz_status_zlecenia`) **automatycznie zmienia status zlecenia na `gotowe`**.
+5. **Wydanie lub anulowanie (`doradca` / `kierownik`):** Doradca wydaje gotowy pojazd (`wydane`). W dowolnym momencie przed wydaniem zlecenie można też anulować (`sp_anuluj_zlecenie`), co automatycznie zwraca pobrane części na magazyn filii.
 
 ### Przepływ B: Brak części w oddziale i przesunięcie międzymagazynowe (MM)
 1. **Brak towaru w Filii Południe:** Mechanik w Filii nr 2 potrzebuje klocków hamulcowych, ale na stanie jego filii jest `0 kpl.` — próba pobrania zostaje odrzucona przez bazę, więc ustawia status zlecenia na `oczekuje_na_czesci`.
@@ -130,8 +131,22 @@ Oprócz tabel, kluczy obcych, więzów `CHECK` oraz indeksów w `sql/init.sql`, 
 - [x] Projekt i implementacja tabel, relacji, więzów integralności, indeksów oraz danych testowych w `sql/init.sql`.
 - [x] Połączenie ORM i testowy widok odczytu klientów oraz pojazdów (`/klienci`).
 - [x] **Etap 0 (Infrastruktura):** Poprawka `DATABASE_URL` pod sterownik `psycopg` v3 w `docker-compose.yml` + dodanie `flask-login` do `pyproject.toml`.
-- [ ] **Etap 1 (Obiekty SQL):** Dopisanie widoków (`VIEW`), wyzwalaczy (`TRIGGER`) i procedur/funkcji (`PROCEDURE`/`FUNCTION`) do `sql/init.sql` + konto pracownika dla drugiej filii do testów MM.
-- [ ] **Etap 2 (Modele ORM + Logowanie):** Uzupełnienie modeli SQLAlchemy dla pozostałych modułów oraz wdrożenie logowania i dekoratorów ról (`Flask-Login`).
-- [ ] **Etap 3 (Klienci i Organizacja):** Formularze dodawania klientów, pojazdów, pracowników i podgląd struktury sieci.
-- [ ] **Etap 4 (Zlecenia i Magazyn — rdzeń):** Otwieranie zleceń, dopisywanie robocizny i części (z obsługą komunikatów błędów z triggerów SQL), zmiana statusów oraz podgląd stanów magazynowych w sieci.
-- [ ] **Etap 5 (Logistyka + Dashboard):** Formularze dostaw od hurtowni i przesunięć MM wywołujące procedury składowane, widok Klienta oraz strona główna z raportami SQL.
+- [x] **Etap 1 (Obiekty SQL):** Dopisanie widoków (`VIEW`), wyzwalaczy (`TRIGGER`) i procedur/funkcji (`PROCEDURE`/`FUNCTION`) do `sql/init.sql` + konto pracownika dla drugiej filii do testów MM.
+- [x] **Etap 2 (Modele ORM + Logowanie):** Uzupełnienie modeli SQLAlchemy dla pozostałych modułów oraz wdrożenie logowania i dekoratorów ról (`Flask-Login`).
+- [x] **Etap 3 (Klienci i Organizacja):** Formularze dodawania klientów, pojazdów, pracowników i podgląd struktury sieci.
+- [x] **Etap 4 (Zlecenia i Magazyn — rdzeń):** Otwieranie zleceń, dopisywanie robocizny i części (z obsługą komunikatów błędów z triggerów SQL), zmiana statusów oraz podgląd stanów magazynowych w sieci.
+- [x] **Etap 5 (Logistyka + Dashboard):** Formularze dostaw od hurtowni i przesunięć MM wywołujące procedury składowane, widok Klienta oraz strona główna z raportami SQL.
+
+---
+
+## Uruchamianie testów E2E (pipeliny biznesowe)
+
+W katalogu `tests/` znajduje się zestaw **7 automatycznych testów end-to-end** (`unittest`), który sprawdza pełne przepływy wszystkich ról (`klient`, `doradca`, `mechanik`, `magazynier`, `kierownik`, `admin`) na prawdziwym PostgreSQL 16 (w tym triggery, procedury, widoki, synchronizację magazynów, częściowe przesunięcia MM, kolejność FIFO, wielowłasność VIN z anonimizacją oraz macierz RBAC).
+
+Przy uruchomionym Dockerze (`docker compose up -d`):
+
+```bash
+docker compose exec web python -m unittest discover -s tests -v
+```
+
+> Każdy test startuje od czystego stanu `sql/init.sql`, a po zakończeniu zestawu baza wraca do czystego stanu początkowego (gotowego do testów ręcznych na `http://localhost:5001`).

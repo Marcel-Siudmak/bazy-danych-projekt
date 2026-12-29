@@ -1,6 +1,334 @@
 {% extends "base.html" %}
+{% block title %}Zlecenia — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Warsztat i Zlecenia</h2>
-<p>Widok modułu zleceń.</p>
+<h2>Zlecenia warsztatowe{% if not current_user.czy_admin and current_user.pracownik %} &mdash; {{ current_user.pracownik.serwis.nazwa }}{% endif %}</h2>
+
+<form method="get" action="{{ url_for('zlecenia.index') }}">
+    <div class="grid">
+        {% if current_user.czy_admin %}
+        <label>
+            Placówka
+            <select name="serwis">
+                <option value="all" {% if serwis_param == 'all' %}selected{% endif %}>Wszystkie filie (sieć)</option>
+                {% for s in serwisy %}
+                    <option value="{{ s.id }}" {% if serwis_param == s.id|string %}selected{% endif %}>{{ s.nazwa }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <label>
+            Status (automatyczny)
+            <select name="status">
+                <option value="">Wszystkie statusy</option>
+                {% for st in wszystkie_statusy %}
+                    <option value="{{ st }}" {% if status_filtr == st %}selected{% endif %}>{{ st | status_pl }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Pojazd
+            <select name="pojazd_id">
+                <option value="">Wszystkie pojazdy</option>
+                {% for p in pojazdy %}
+                    <option value="{{ p.id }}" {% if pojazd_filtr == p.id|string %}selected{% endif %}>{{ p.nr_rejestracyjny }} — {{ p.marka }} {{ p.model }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <div style="display:flex; align-items:end; gap:0.5rem; padding-bottom: var(--pico-spacing);">
+            <button type="submit" class="btn-sm">Filtruj</button>
+            <a href="{{ url_for('zlecenia.index') }}" role="button" class="btn-sm outline secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
+{% if current_user.moze_otwierac_zlecenia %}
+<details>
+    <summary role="button" class="outline">+ Otwórz nowe zlecenie</summary>
+    <article>
+        <form method="post" action="{{ url_for('zlecenia.nowe') }}" id="form-nowe-zlecenie">
+            <div class="grid">
+                <div style="position:relative;">
+                    <label for="szukaj-pojazd">
+                        Pojazd (wyszukaj i wybierz z listy) *
+                        <input type="hidden" name="pojazd_id" id="nowe-pojazd-id" required>
+                        <input type="search" id="szukaj-pojazd" autocomplete="off" placeholder="Szukaj po nr rej., VIN, marce, modelu...">
+                    </label>
+                    <div id="lista-pojazd" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:20; max-height:240px; overflow-y:auto; background:var(--pico-background-color); border:1px solid var(--pico-muted-border-color); border-radius:0.35rem; box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
+                    <div id="wybrany-pojazd-podglad" class="muted" style="display:none; margin-top:-0.5rem; margin-bottom:0.75rem;"></div>
+                </div>
+                <div style="position:relative;">
+                    <label for="szukaj-klient">
+                        Klient zlecający (kontroluje kosztorys) *
+                        <input type="hidden" name="klient_id" id="nowe-klient-id" required>
+                        <input type="search" id="szukaj-klient" autocomplete="off" placeholder="Szukaj po nazwisku, firmie, telefonie lub NIP...">
+                    </label>
+                    <div id="lista-klient" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:20; max-height:240px; overflow-y:auto; background:var(--pico-background-color); border:1px solid var(--pico-muted-border-color); border-radius:0.35rem; box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
+                    <div id="wybrany-klient-podglad" class="muted" style="display:none; margin-top:-0.5rem; margin-bottom:0.75rem;"></div>
+                </div>
+            </div>
+            <div class="grid">
+                <label>
+                    Nr rejestracyjny (zaktualizuj jeśli się zmienił)
+                    <input type="text" name="nr_rejestracyjny" id="nowe-nr-rej" maxlength="10" placeholder="Uzupełni się po wyborze pojazdu">
+                </label>
+                {% if current_user.czy_admin %}
+                <label>
+                    Placówka *
+                    <select name="serwis_id" required>
+                        {% for s in serwisy %}
+                            <option value="{{ s.id }}">{{ s.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% endif %}
+                <label>
+                    Przebieg (km) *
+                    <input type="number" name="przebieg_przy_przyjeciu" min="0" required placeholder="np. 185000">
+                </label>
+            </div>
+            <label>
+                Opis usterki / zakres prac
+                <textarea name="opis_usterki" rows="2" placeholder="Opisz zgłoszenie klienta..."></textarea>
+            </label>
+            <button type="submit" class="btn-sm">Utwórz zlecenie</button>
+        </form>
+        <script>
+        (() => {
+            const MAX_WYNIKOW = 20;
+            const pojazdy = {{ pojazdy_json | tojson }};
+            const klienci = {{ klienci_json | tojson }};
+
+            const form = document.getElementById("form-nowe-zlecenie");
+            const inpPojazd = document.getElementById("szukaj-pojazd");
+            const hidPojazd = document.getElementById("nowe-pojazd-id");
+            const listPojazd = document.getElementById("lista-pojazd");
+            const podPojazd = document.getElementById("wybrany-pojazd-podglad");
+            const inpNrRej = document.getElementById("nowe-nr-rej");
+
+            const inpKlient = document.getElementById("szukaj-klient");
+            const hidKlient = document.getElementById("nowe-klient-id");
+            const listKlient = document.getElementById("lista-klient");
+            const podKlient = document.getElementById("wybrany-klient-podglad");
+
+            if (!form || !inpPojazd || !inpKlient) return;
+
+            const norm = (t) => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            const tylkoCyfry = (t) => (t || "").replace(/\D/g, "");
+            const esc = (t) => String(t || "").replace(/[&<>"']/g, (m) => (
+                {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[m]
+            ));
+
+            function trafnoscPojazd(p, qRaw) {
+                const q = norm(qRaw.trim());
+                if (!q) return 10;
+                const nr = norm(p.nr_rej);
+                const vin = norm(p.vin);
+                const mm = norm(`${p.marka} ${p.model}`);
+                const wszystko = `${nr} ${vin} ${mm} ${p.rok} ${norm(p.silnik)}`;
+                const bezSpacji = q.replace(/\s+/g, "");
+                let score = 0;
+                if (nr.replace(/\s+/g, "") === bezSpacji || vin === q) score += 120;
+                if (nr.startsWith(q) || vin.startsWith(q)) score += 90;
+                if (mm.startsWith(q)) score += 80;
+                if (nr.includes(q) || nr.replace(/\s+/g, "").includes(bezSpacji)) score += 55;
+                if (vin.includes(q)) score += 55;
+                if (mm.includes(q)) score += 45;
+                const tokeny = q.split(/\s+/).filter(Boolean);
+                if (tokeny.length > 1) {
+                    const hit = tokeny.filter((t) => wszystko.includes(t)).length;
+                    score += hit === tokeny.length ? 40 + hit * 10 : hit * 10;
+                }
+                return score;
+            }
+
+            function trafnoscKlient(k, qRaw) {
+                const q = norm(qRaw.trim());
+                if (!q) return 10;
+                const nazwa = norm(k.nazwa);
+                const firma = norm(k.firma);
+                const nip = tylkoCyfry(k.nip);
+                const tel = tylkoCyfry(k.telefon);
+                const email = norm(k.email);
+                const qCyfry = tylkoCyfry(q);
+                const wszystko = `${nazwa} ${firma} ${k.nip} ${k.telefon} ${email}`;
+                let score = 0;
+                if (qCyfry.length >= 4 && (tel === qCyfry || nip === qCyfry)) score += 120;
+                if (nazwa.startsWith(q) || firma.startsWith(q)) score += 90;
+                if (qCyfry.length >= 3 && (tel.includes(qCyfry) || nip.includes(qCyfry))) score += 65;
+                if (nazwa.includes(q) || firma.includes(q)) score += 50;
+                if (email.includes(q)) score += 35;
+                const tokeny = q.split(/\s+/).filter(Boolean);
+                if (tokeny.length > 1) {
+                    const hit = tokeny.filter((t) => wszystko.includes(t) || (tylkoCyfry(t).length >= 3 && tel.includes(tylkoCyfry(t)))).length;
+                    score += hit === tokeny.length ? 40 + hit * 10 : hit * 10;
+                }
+                return score;
+            }
+
+            function wybierzKlienta(k, podpowiedz = false) {
+                hidKlient.value = String(k.id);
+                inpKlient.value = k.nazwa;
+                podKlient.innerHTML = `${podpowiedz ? "Podpowiedziano ostatniego klienta" : "Wybrano"}: <strong>${esc(k.nazwa)}</strong> (${esc(k.telefon)})`;
+                podKlient.style.display = "block";
+                listKlient.style.display = "none";
+            }
+
+            function wybierzPojazd(p) {
+                hidPojazd.value = String(p.id);
+                inpPojazd.value = `${p.nr_rej} — ${p.marka} ${p.model}`;
+                inpNrRej.value = p.nr_rej;
+                podPojazd.innerHTML = `Wybrano: <strong>${esc(p.marka)} ${esc(p.model)}</strong> &middot; <code>${esc(p.vin)}</code> (${p.rok}${p.silnik ? ", " + esc(p.silnik) : ""})`;
+                podPojazd.style.display = "block";
+                listPojazd.style.display = "none";
+                if (!hidKlient.value && p.ostatni_klient_id) {
+                    const ost = klienci.find((k) => k.id === p.ostatni_klient_id);
+                    if (ost) wybierzKlienta(ost, true);
+                }
+            }
+
+            function renderujPojazdy() {
+                const wszystkie = pojazdy
+                    .map((p) => ({ p, score: trafnoscPojazd(p, inpPojazd.value) }))
+                    .filter((x) => x.score > 0)
+                    .sort((a, b) => b.score - a.score || a.p.nr_rej.localeCompare(b.p.nr_rej, "pl"));
+                listPojazd.innerHTML = "";
+                if (wszystkie.length === 0) {
+                    listPojazd.innerHTML = '<div class="muted" style="padding:0.5rem 0.65rem;">Brak pasujących pojazdów.</div>';
+                    listPojazd.style.display = "block";
+                    return;
+                }
+                wszystkie.slice(0, MAX_WYNIKOW).forEach(({ p }) => {
+                    const row = document.createElement("div");
+                    row.style.cssText = `padding:0.45rem 0.65rem; cursor:pointer; border-bottom:1px solid var(--pico-muted-border-color); background:${String(p.id) === hidPojazd.value ? "#e8f0fe" : "transparent"};`;
+                    row.innerHTML = `<strong>${esc(p.nr_rej)}</strong> &mdash; ${esc(p.marka)} ${esc(p.model)} (${p.rok})<br><span class="muted">VIN: <code>${esc(p.vin)}</code>${p.silnik ? " &middot; " + esc(p.silnik) : ""}</span>`;
+                    row.addEventListener("mousedown", (e) => {
+                        e.preventDefault();
+                        wybierzPojazd(p);
+                    });
+                    listPojazd.appendChild(row);
+                });
+                if (wszystkie.length > MAX_WYNIKOW) {
+                    const info = document.createElement("div");
+                    info.className = "muted";
+                    info.style.cssText = "padding:0.4rem 0.65rem; font-size:0.8rem;";
+                    info.textContent = `Wyświetlono ${MAX_WYNIKOW} z ${wszystkie.length} dopasowań — doprecyzuj wyszukiwanie.`;
+                    listPojazd.appendChild(info);
+                }
+                listPojazd.style.display = "block";
+            }
+
+            function renderujKlientow() {
+                const wszystkie = klienci
+                    .map((k) => ({ k, score: trafnoscKlient(k, inpKlient.value) }))
+                    .filter((x) => x.score > 0)
+                    .sort((a, b) => b.score - a.score || a.k.nazwa.localeCompare(b.k.nazwa, "pl"));
+                listKlient.innerHTML = "";
+                if (wszystkie.length === 0) {
+                    listKlient.innerHTML = '<div class="muted" style="padding:0.5rem 0.65rem;">Brak pasujących klientów.</div>';
+                    listKlient.style.display = "block";
+                    return;
+                }
+                wszystkie.slice(0, MAX_WYNIKOW).forEach(({ k }) => {
+                    const row = document.createElement("div");
+                    row.style.cssText = `padding:0.45rem 0.65rem; cursor:pointer; border-bottom:1px solid var(--pico-muted-border-color); background:${String(k.id) === hidKlient.value ? "#e8f0fe" : "transparent"};`;
+                    row.innerHTML = `<strong>${esc(k.nazwa)}</strong><br><span class="muted">Tel: ${esc(k.telefon)}${k.nip ? " &middot; NIP: " + esc(k.nip) : ""}</span>`;
+                    row.addEventListener("mousedown", (e) => {
+                        e.preventDefault();
+                        wybierzKlienta(k, false);
+                    });
+                    listKlient.appendChild(row);
+                });
+                if (wszystkie.length > MAX_WYNIKOW) {
+                    const info = document.createElement("div");
+                    info.className = "muted";
+                    info.style.cssText = "padding:0.4rem 0.65rem; font-size:0.8rem;";
+                    info.textContent = `Wyświetlono ${MAX_WYNIKOW} z ${wszystkie.length} dopasowań — doprecyzuj wyszukiwanie.`;
+                    listKlient.appendChild(info);
+                }
+                listKlient.style.display = "block";
+            }
+
+            inpPojazd.addEventListener("focus", renderujPojazdy);
+            inpPojazd.addEventListener("input", () => {
+                hidPojazd.value = "";
+                podPojazd.style.display = "none";
+                renderujPojazdy();
+            });
+            inpPojazd.addEventListener("blur", () => setTimeout(() => { listPojazd.style.display = "none"; }, 120));
+
+            inpKlient.addEventListener("focus", renderujKlientow);
+            inpKlient.addEventListener("input", () => {
+                hidKlient.value = "";
+                podKlient.style.display = "none";
+                renderujKlientow();
+            });
+            inpKlient.addEventListener("blur", () => setTimeout(() => { listKlient.style.display = "none"; }, 120));
+
+            form.addEventListener("submit", (e) => {
+                if (!hidPojazd.value) {
+                    e.preventDefault();
+                    alert("Wybierz pojazd z listy wyszukiwania.");
+                    inpPojazd.focus();
+                    return;
+                }
+                if (!hidKlient.value) {
+                    e.preventDefault();
+                    alert("Wybierz klienta zlecającego z listy wyszukiwania.");
+                    inpKlient.focus();
+                }
+            });
+        })();
+        </script>
+    </article>
+</details>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                {% if current_user.czy_admin %}<th>Placówka</th>{% endif %}
+                <th>Pojazd</th>
+                <th>Klient</th>
+                <th>Status</th>
+                <th>Postęp</th>
+                {% if current_user.moze_widziec_finanse_zlecenia %}
+                <th>Robocizna</th>
+                <th>Części</th>
+                <th>Razem</th>
+                {% endif %}
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for z in zlecenia %}
+            <tr>
+                <td>#{{ z.zlecenie_id }}</td>
+                {% if current_user.czy_admin %}<td>{{ z.serwis_nazwa }}</td>{% endif %}
+                <td><strong>{{ z.pojazd_nazwa }}</strong><br><span class="muted">{{ z.nr_rejestracyjny }} &middot; {{ z.przebieg_przy_przyjeciu }} km</span></td>
+                <td>{{ z.klient_nazwa }}{% if z.firma_nazwa and z.firma_nazwa != z.klient_nazwa %}<br><span class="muted">{{ z.firma_nazwa }}</span>{% endif %}</td>
+                <td>
+                    <span class="badge badge-{{ z.status }}">{{ z.status | status_pl }}</span>
+                    {% if z.kosztorys_zatwierdzony %}<br><span class="muted">Kosztorys zatw.</span>{% endif %}
+                </td>
+                <td class="muted">
+                    Usługi: {{ z.uslugi_wykonane }}/{{ z.uslugi_razem }}<br>
+                    Części: {{ z.czesci_pobrane }}/{{ z.czesci_razem }}
+                </td>
+                {% if current_user.moze_widziec_finanse_zlecenia %}
+                <td>{{ "%.2f"|format(z.koszt_robocizny) }} zł</td>
+                <td>{{ "%.2f"|format(z.koszt_czesci) }} zł</td>
+                <td><strong>{{ "%.2f"|format(z.koszt_calkowity) }} zł</strong></td>
+                {% endif %}
+                <td class="actions-cell"><a href="{{ url_for('zlecenia.szczegoly', zlecenie_id=z.zlecenie_id) }}" role="button" class="btn-sm outline">Szczegóły</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 10 if current_user.czy_admin else (9 if current_user.moze_widziec_finanse_zlecenia else 6) }}" class="muted">Brak zleceń dla wybranych filtrów.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<p class="muted">Statusy zlecenia są wyznaczane automatycznie przez funkcje i wyzwalacze PostgreSQL (widok <code>v_podsumowanie_zlecen</code>).</p>
 {% endblock %}

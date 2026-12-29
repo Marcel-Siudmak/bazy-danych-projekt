@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Pojazdy — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>Pojazdy klientów</h2>
+
+<form method="get" action="{{ url_for('klienci.pojazdy') }}">
+    <div class="grid">
+        <input type="search" name="q" value="{{ q }}" placeholder="Szukaj po VIN, nr rejestracyjnym, marce lub modelu...">
+        <div style="display:flex; gap:0.5rem;">
+            <button type="submit" class="btn-sm">Szukaj</button>
+            {% if q %}<a href="{{ url_for('klienci.pojazdy') }}" role="button" class="btn-sm outline secondary">Wyczyść</a>{% endif %}
+        </div>
+    </div>
+</form>
+
+{% if current_user.moze_zarzadzac_klientami %}
+<details>
+    <summary role="button" class="outline">+ Zarejestruj pojazd</summary>
+    <article>
+        <p class="muted" style="margin-top:0;">Pojazd jest identyfikowany po numerze <strong>VIN</strong> &mdash; powiązanie z klientem następuje przy otwarciu zlecenia (tam też można zaktualizować numer rejestracyjny).</p>
+        <form method="post" action="{{ url_for('klienci.dodaj_pojazd') }}">
+            <div class="grid">
+                <label>VIN (17 znaków) *<input type="text" name="vin" minlength="17" maxlength="17" required></label>
+                <label>Nr rejestracyjny *<input type="text" name="nr_rejestracyjny" maxlength="10" required></label>
+            </div>
+            <div class="grid">
+                <label>Marka *<input type="text" name="marka" required></label>
+                <label>Model *<input type="text" name="model" required></label>
+                <label>Rok produkcji *<input type="number" name="rok_produkcji" min="1950" max="2030" required></label>
+            </div>
+            <div class="grid">
+                <label>Kod silnika<input type="text" name="kod_silnika" maxlength="20"></label>
+                <label>Pojemność (cm³)<input type="number" name="pojemnosc_cm3" min="50" max="12000"></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz pojazd</button>
+        </form>
+    </article>
+</details>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Marka i model</th>
+                <th>Nr rejestracyjny</th>
+                <th>VIN</th>
+                <th>Rok</th>
+                <th>Silnik</th>
+                <th>Zlecenia</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in pojazdy %}
+            <tr>
+                <td>{{ p.id }}</td>
+                <td><strong>{{ p.marka }} {{ p.model }}</strong></td>
+                <td>{{ p.nr_rejestracyjny }}</td>
+                <td><code>{{ p.vin }}</code></td>
+                <td>{{ p.rok_produkcji }}</td>
+                <td>{{ p.kod_silnika or '-' }} {% if p.pojemnosc_cm3 %}({{ p.pojemnosc_cm3 }} cm³){% endif %}</td>
+                <td>{{ p.zlecenia | length }}</td>
+                <td>
+                    {% if current_user.czy_admin %}
+                        <a href="{{ url_for('zlecenia.index', pojazd_id=p.id, serwis='all') }}" class="btn-sm outline" role="button">Historia</a>
+                    {% else %}
+                        <a href="{{ url_for('zlecenia.index', pojazd_id=p.id) }}" class="btn-sm outline" role="button">Historia</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="muted">Brak pojazdów spełniających kryteria.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

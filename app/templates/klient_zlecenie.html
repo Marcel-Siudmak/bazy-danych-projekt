@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Zlecenie #{{ zlecenie.id }} — Moje konto{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('main.index') }}">&larr; Wróć do listy moich zleceń</a></p>
+
+<h2>Zlecenie #{{ zlecenie.id }} &mdash; {{ podsumowanie.pojazd_nazwa }} ({{ podsumowanie.nr_rejestracyjny }})</h2>
+<p>
+    <span class="badge badge-{{ podsumowanie.status }}">{{ podsumowanie.status | status_pl }}</span>
+    &middot; Placówka: <strong>{{ podsumowanie.serwis_nazwa }}</strong>
+    &middot; Przebieg: <strong>{{ podsumowanie.przebieg_przy_przyjeciu }} km</strong>
+</p>
+
+{% if not czy_zleceniodawca %}
+<div class="alert alert-info">
+    <strong>Zanonimizowany wpis z historii serwisowej pojazdu.</strong>
+    Naprawa nie została zlecona przez Ciebie &mdash; dane zlecającego oraz kwoty są ukryte.
+</div>
+{% elif podsumowanie.status == 'do_akceptacji' %}
+    {% if podsumowanie.kosztorys_zatwierdzony %}
+    <div class="alert alert-warning">
+        <strong>Serwis zaproponował dodatkowe prace / części w trakcie naprawy!</strong><br>
+        Dotychczas zatwierdzono: <strong>{{ "%.2f"|format(podsumowanie.koszt_zatwierdzony) }} zł</strong>
+        &middot; Nowe propozycje: <strong>+{{ "%.2f"|format(podsumowanie.koszt_dodatkowy) }} zł</strong>
+        &middot; Razem po akceptacji: <strong>{{ "%.2f"|format(podsumowanie.koszt_calkowity) }} zł</strong>.
+        <p class="muted" style="margin:0.35rem 0 0 0;">Odrzucenie usunie <strong>wyłącznie</strong> niezatwierdzone pozycje poniżej — dotychczas zatwierdzona naprawa będzie kontynuowana.</p>
+        <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('main.klient_zatwierdz_kosztorys', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit">Zatwierdź dodatkowe propozycje</button>
+            </form>
+            <form method="post" action="{{ url_for('main.klient_odrzuc_propozycje', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit" class="outline secondary">Odrzuć tylko nowe propozycje</button>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-warning">
+        <strong>Kosztorys czeka na Twoją akceptację!</strong>
+        Zapoznaj się poniżej z przewidywanymi usługami, częściami i estymowanym kosztem łącznym ({{ "%.2f"|format(podsumowanie.koszt_calkowity) }} zł), a następnie zatwierdź naprawę lub wycofaj zlecenie.
+        <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('main.klient_zatwierdz_kosztorys', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit">Zatwierdź kosztorys i rozpocznij naprawę</button>
+            </form>
+            <form method="post" action="{{ url_for('main.klient_anuluj_zlecenie', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit" class="outline secondary">Wycofaj / Anuluj całe zlecenie</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+{% elif podsumowanie.status == 'przyjete' %}
+<div class="alert alert-info">
+    Samochód został przyjęty — mechanik przygotowuje wstępną diagnozę i kosztorys.
+    <div style="margin-top:0.75rem;">
+        <form method="post" action="{{ url_for('main.klient_anuluj_zlecenie', zlecenie_id=zlecenie.id) }}" class="inline-form">
+            <button type="submit" class="outline secondary">Wycofaj zlecenie</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if czy_zleceniodawca %}
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Robocizna{% else %}Estymowana robocizna{% endif %}</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_robocizny) }} zł</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Części{% else %}Estymowane części{% endif %}</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_czesci) }} zł</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Łączny koszt{% else %}Estymowany koszt łączny{% endif %}</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_calkowity) }} zł</div>
+    </div>
+</div>
+{% endif %}
+
+<article>
+    <header><strong>Opis zgłoszenia</strong></header>
+    <p>{{ podsumowanie.opis_usterki or 'Brak opisu.' }}</p>
+    <p class="muted" style="margin-bottom:0;">
+        Przyjęcie: {{ podsumowanie.data_przyjecia.strftime("%Y-%m-%d %H:%M") if podsumowanie.data_przyjecia else '-' }} |
+        Zakończenie: {{ podsumowanie.data_zakonczenia.strftime("%Y-%m-%d %H:%M") if podsumowanie.data_zakonczenia else 'w toku' }} |
+        Doradca: {{ podsumowanie.doradca_nazwa }}
+    </p>
+</article>
+
+<div class="grid">
+    <article>
+        <header><strong>{% if podsumowanie.kosztorys_zatwierdzony %}Usługi (plan i realizacja){% else %}Przewidywane usługi{% endif %}</strong></header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Usługa</th>
+                        <th>Plan / Realne RBG</th>
+                        <th>Cena</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in zlecenie.pozycje_uslug %}
+                    <tr class="{% if podsumowanie.kosztorys_zatwierdzony and not u.zatwierdzona %}row-low-stock{% endif %}">
+                        <td>{{ u.usluga.nazwa }}</td>
+                        <td>{{ "%.2f"|format(u.planowane_rbg) }} / {{ "%.2f"|format(u.przepracowane_rbg) }}</td>
+                        <td>{% if czy_zleceniodawca %}{{ "%.2f"|format(u.zastosowana_cena_robocizny) }} zł{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                        <td>
+                            {% if not u.zatwierdzona and podsumowanie.kosztorys_zatwierdzony %}
+                                <span class="badge badge-do_akceptacji">Nowa propozycja</span>
+                            {% elif u.wykonana %}
+                                <span class="badge badge-gotowe">Wykonana</span>
+                            {% else %}
+                                <span class="badge badge-przyjete">Planowana</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="muted">Nie dodano jeszcze usług.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <article>
+        <header><strong>{% if podsumowanie.kosztorys_zatwierdzony %}Części (status realizacji){% else %}Przewidywane części{% endif %}</strong></header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Część</th>
+                        <th>Ilość</th>
+                        <th>Wartość</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in zlecenie.uzyte_czesci %}
+                    <tr class="{% if podsumowanie.kosztorys_zatwierdzony and not c.zatwierdzona %}row-low-stock{% endif %}">
+                        <td>{{ c.czesc.nazwa }}</td>
+                        <td>{{ "%.3f"|format(c.ilosc) }} {{ c.czesc.jednostka_miary }}</td>
+                        <td>{% if czy_zleceniodawca %}{{ "%.2f"|format(c.ilosc * c.cena_sprzedazy_jednostkowa) }} zł{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                        <td>
+                            {% if not c.zatwierdzona and podsumowanie.kosztorys_zatwierdzony %}
+                                <span class="badge badge-do_akceptacji">Nowa propozycja</span>
+                            {% else %}
+                                <span class="badge badge-{{ c.status }}">{{ c.status | status_pl }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="muted">Nie zaplanowano jeszcze części.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+</div>
+{% endblock %}

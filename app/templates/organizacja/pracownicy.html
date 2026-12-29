@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Pracownicy — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>{% if current_user.czy_admin %}Personel sieci serwisów{% else %}Pracownicy placówki: {{ current_user.pracownik.serwis.nazwa }}{% endif %}</h2>
+
+{% if current_user.moze_zarzadzac_organizacja %}
+<details>
+    <summary role="button" class="outline">+ Dodaj nowego pracownika</summary>
+    <article>
+        <form method="post" action="{{ url_for('organizacja.dodaj_pracownika') }}">
+            <div class="grid">
+                <label>Imię *<input type="text" name="imie" required></label>
+                <label>Nazwisko *<input type="text" name="nazwisko" required></label>
+                <label>Telefon *<input type="text" name="telefon" required></label>
+            </div>
+            <div class="grid">
+                {% if current_user.czy_admin %}
+                <label>
+                    Placówka *
+                    <select name="serwis_id" required>
+                        {% for s in serwisy %}
+                            <option value="{{ s.id }}">{{ s.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% endif %}
+                <label>
+                    Stanowisko *
+                    <select name="stanowisko_id" required>
+                        {% for st in stanowiska %}
+                            <option value="{{ st.id }}">{{ st.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Email<input type="email" name="email"></label>
+                <label>Stawka godz. (zł) *<input type="number" step="0.01" min="0" name="stawka_godzinowa" required></label>
+            </div>
+            <div class="grid">
+                <label>Login konta (opcjonalnie)<input type="text" name="login" placeholder="zostaw puste, jeśli bez logowania"></label>
+                <label>Hasło konta (jeśli podano login)<input type="password" name="haslo"></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz pracownika</button>
+        </form>
+    </article>
+</details>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Imię i nazwisko</th>
+                {% if current_user.czy_admin %}<th>Placówka</th>{% endif %}
+                <th>Stanowisko</th>
+                <th>Telefon</th>
+                <th>Email</th>
+                {% if current_user.czy_admin or current_user.czy_kierownik %}<th>Stawka/h</th>{% endif %}
+                <th>Login</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in pracownicy %}
+            <tr>
+                <td>{{ p.id }}</td>
+                <td><strong>{{ p.pelne_imie }}</strong></td>
+                {% if current_user.czy_admin %}<td>{{ p.serwis.nazwa }}</td>{% endif %}
+                <td>{{ p.stanowisko.nazwa }}</td>
+                <td>{{ p.telefon }}</td>
+                <td>{{ p.email or '-' }}</td>
+                {% if current_user.czy_admin or current_user.czy_kierownik %}
+                    <td>{{ "%.2f"|format(p.stawka_godzinowa) }} zł</td>
+                {% endif %}
+                <td><code>{{ p.uzytkownik.login if p.uzytkownik else '-' }}</code></td>
+                <td>
+                    {% if current_user.czy_admin or (p.stanowisko_id != 1 and (not p.uzytkownik or p.uzytkownik.rola != 'admin')) %}
+                    <details style="margin:0;">
+                        <summary role="button" class="outline secondary btn-sm" style="font-size:0.75rem; padding:0.15rem 0.5rem;">Edytuj</summary>
+                        <form method="post" action="{{ url_for('organizacja.edytuj_pracownika', pracownik_id=p.id) }}" style="margin-top:0.45rem; min-width:240px;">
+                            <label style="font-size:0.82rem;">
+                                Telefon *
+                                <input type="text" name="telefon" value="{{ p.telefon }}" maxlength="20" required style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Email
+                                <input type="email" name="email" value="{{ p.email or '' }}" maxlength="100" style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Stanowisko *
+                                {% if p.id == current_user.pracownik_id %}
+                                    <input type="hidden" name="stanowisko_id" value="{{ p.stanowisko_id }}">
+                                    <input type="text" value="{{ p.stanowisko.nazwa }}" disabled style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                                {% else %}
+                                    <select name="stanowisko_id" required style="margin:0.15rem 0 0.4rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                                        {% for st in stanowiska %}
+                                            <option value="{{ st.id }}" {% if st.id == p.stanowisko_id %}selected{% endif %}>{{ st.nazwa }}</option>
+                                        {% endfor %}
+                                    </select>
+                                {% endif %}
+                            </label>
+                            <label style="font-size:0.82rem;">
+                                Stawka/h (zł) *
+                                <input type="number" step="0.01" min="0" name="stawka_godzinowa" value="{{ "%.2f"|format(p.stawka_godzinowa) }}" required style="margin:0.15rem 0 0.5rem 0; padding:0.25rem 0.45rem; font-size:0.82rem;">
+                            </label>
+                            <button type="submit" class="btn-sm">Zapisz</button>
+                        </form>
+                    </details>
+                    {% else %}
+                    <span class="muted">-</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 9 if current_user.czy_admin else 8 }}" class="muted">Brak pracowników w bazie.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

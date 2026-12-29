@@ -1,0 +1,431 @@
+{% extends "base.html" %}
+{% block title %}Zlecenie #{{ zlecenie.id }} — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('zlecenia.index') }}">&larr; Powrót do listy zleceń</a></p>
+
+<h2>Zlecenie #{{ zlecenie.id }} &mdash; {{ podsumowanie.pojazd_nazwa }} ({{ podsumowanie.nr_rejestracyjny }})</h2>
+<p>
+    <span class="badge badge-{{ podsumowanie.status }}">{{ podsumowanie.status | status_pl }}</span>
+    &middot; Placówka: <strong>{{ podsumowanie.serwis_nazwa }}</strong>
+    &middot; Klient: <strong>{{ podsumowanie.klient_nazwa }}</strong>
+    &middot; Doradca: <strong>{{ podsumowanie.doradca_nazwa }}</strong>
+</p>
+
+{% if zamkniete %}
+<div class="alert alert-warning">
+    Zlecenie jest zamknięte (<code>{{ podsumowanie.status }}</code>). Wyzwalacze PostgreSQL blokują zmianę statusu oraz modyfikację usług i części.
+</div>
+{% elif not podsumowanie.kosztorys_zatwierdzony %}
+<div class="alert alert-info">
+    {% if podsumowanie.status == 'przyjete' %}
+        <strong>Etap 1: Wstępna diagnoza i kosztorys.</strong> Dodaj przewidywane usługi oraz części (nie są jeszcze pobierane z magazynu), a następnie wyślij kosztorys do akceptacji klienta.
+    {% else %}
+        <strong>Etap 2: Oczekiwanie na akceptację pierwotnego kosztorysu przez klienta.</strong> Po zatwierdzeniu przez klienta mechanik będzie mógł pobierać/zamawiać części i oznaczać usługi jako wykonane.
+    {% endif %}
+</div>
+{% elif podsumowanie.status == 'do_akceptacji' %}
+<div class="alert alert-warning">
+    <strong>Rozszerzenie kosztorysu czeka na akceptację klienta!</strong>
+    Dodano nowe niezatwierdzone pozycje
+    ({% if current_user.moze_widziec_finanse_zlecenia %}+{{ "%.2f"|format(podsumowanie.koszt_dodatkowy) }} zł; {% endif %}
+    usługi: {{ podsumowanie.uslugi_niezatwierdzone }}, części: {{ podsumowanie.czesci_niezatwierdzone }}).
+    Dotychczas zatwierdzone prace można nadal przeglądać i realizować — nowych pozycji nie można wykonać ani pobrać przed akceptacją.
+</div>
+{% endif %}
+
+<div class="kpi-grid">
+    {% if current_user.moze_widziec_finanse_zlecenia %}
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Robocizna{% else %}Est. robocizna{% endif %} ({{ "%.2f"|format(podsumowanie.planowane_rbg) }} / {{ "%.2f"|format(podsumowanie.suma_rbg) }} RBG)</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_robocizny) }} zł</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Części{% else %}Est. części{% endif %}</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_czesci) }} zł</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">{% if podsumowanie.kosztorys_zatwierdzony %}Łącznie (widok SQL){% else %}Estymacja łącznie{% endif %}</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.koszt_calkowity) }} zł</div>
+    </div>
+    {% else %}
+    <div class="kpi-card">
+        <div class="label">Planowane / Realne RBG</div>
+        <div class="value">{{ "%.2f"|format(podsumowanie.planowane_rbg) }} / {{ "%.2f"|format(podsumowanie.suma_rbg) }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="label">Postęp usług / części</div>
+        <div class="value">{{ podsumowanie.uslugi_wykonane }}/{{ podsumowanie.uslugi_razem }} &middot; {{ podsumowanie.czesci_pobrane }}/{{ podsumowanie.czesci_razem }}</div>
+    </div>
+    {% endif %}
+    <div class="kpi-card">
+        <div class="label">Przebieg / Zakończenie</div>
+        <div class="value" style="font-size:1.05rem;">
+            {{ podsumowanie.przebieg_przy_przyjeciu }} km<br>
+            <span class="muted">{{ podsumowanie.data_zakonczenia.strftime("%Y-%m-%d %H:%M") if podsumowanie.data_zakonczenia else 'w toku' }}</span>
+        </div>
+    </div>
+</div>
+
+<article>
+    <header><strong>Opis zgłoszenia i akcje etapu</strong></header>
+    <p>{{ podsumowanie.opis_usterki or 'Brak opisu.' }}</p>
+    <p class="muted">
+        VIN: <code>{{ podsumowanie.vin }}</code> &middot;
+        Przyjęcie: {{ podsumowanie.data_przyjecia.strftime("%Y-%m-%d %H:%M") if podsumowanie.data_przyjecia else '-' }} &middot;
+        Status jest ustawiany <strong>automatycznie</strong> przez bazę danych.
+    </p>
+
+    {% if not zamkniete %}
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+        {% if current_user.moze_edytowac_naprawe and podsumowanie.status == 'przyjete' %}
+            <form method="post" action="{{ url_for('zlecenia.wyslij_kosztorys', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit">Wyślij kosztorys do akceptacji klienta</button>
+            </form>
+        {% endif %}
+        {% if current_user.moze_wydawac_zlecenie and podsumowanie.status == 'do_akceptacji' %}
+            <form method="post" action="{{ url_for('zlecenia.zatwierdz_kosztorys', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit">{% if podsumowanie.kosztorys_zatwierdzony %}Zatwierdź dodatkowe propozycje (za klienta){% else %}Zatwierdź kosztorys w imieniu klienta{% endif %}</button>
+            </form>
+            {% if podsumowanie.kosztorys_zatwierdzony %}
+            <form method="post" action="{{ url_for('zlecenia.odrzuc_propozycje', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit" class="outline">Odrzuć dodatkowe propozycje</button>
+            </form>
+            {% endif %}
+        {% endif %}
+        {% if current_user.moze_wydawac_zlecenie and podsumowanie.status == 'gotowe' %}
+            <form method="post" action="{{ url_for('zlecenia.wydaj_pojazd', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit">Wydaj pojazd klientowi</button>
+            </form>
+        {% endif %}
+        {% if current_user.moze_wydawac_zlecenie %}
+            <form method="post" action="{{ url_for('zlecenia.anuluj_zlecenie', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                <button type="submit" class="outline secondary">Anuluj zlecenie</button>
+            </form>
+        {% endif %}
+    </div>
+    {% endif %}
+</article>
+
+<div class="grid">
+    <article>
+        <header><strong>Kosztorys i realizacja usług</strong></header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Usługa</th>
+                        <th>Plan / Realne RBG</th>
+                        {% if current_user.moze_widziec_finanse_zlecenia %}<th>Cena</th>{% endif %}
+                        <th>Status / Akcja</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in zlecenie.pozycje_uslug %}
+                    <tr class="{% if podsumowanie.kosztorys_zatwierdzony and not u.zatwierdzona %}row-low-stock{% endif %}">
+                        <td>
+                            <strong>{{ u.usluga.nazwa }}</strong>
+                            <br><span class="muted">{{ u.mechanik.pelne_imie if u.mechanik else '-' }}</span>
+                        </td>
+                        <td>{{ "%.2f"|format(u.planowane_rbg) }} / <strong>{{ "%.2f"|format(u.przepracowane_rbg) }}</strong></td>
+                        {% if current_user.moze_widziec_finanse_zlecenia %}<td>{{ "%.2f"|format(u.zastosowana_cena_robocizny) }} zł</td>{% endif %}
+                        <td>
+                            {% if u.wykonana %}
+                                <span class="badge badge-gotowe">Wykonana</span>
+                                {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+                                <form method="post" action="{{ url_for('zlecenia.oznacz_usluge_wykonana', zlecenie_id=zlecenie.id, pozycja_id=u.id) }}" class="inline-form" style="margin-left:0.25rem;">
+                                    <input type="hidden" name="cofnij" value="1">
+                                    <button type="submit" class="outline secondary">Cofnij</button>
+                                </form>
+                                {% endif %}
+                            {% elif not u.zatwierdzona %}
+                                <span class="badge badge-do_akceptacji">Czeka na akceptację</span>
+                                {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+                                    <form method="post" action="{{ url_for('zlecenia.usun_usluge', zlecenie_id=zlecenie.id, pozycja_id=u.id) }}" class="inline-form" style="margin-top:0.25rem; display:inline-block;">
+                                        <button type="submit" class="outline secondary">Usuń</button>
+                                    </form>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge badge-planowana">Planowana</span>
+                                {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+                                    <form method="post" action="{{ url_for('zlecenia.oznacz_usluge_wykonana', zlecenie_id=zlecenie.id, pozycja_id=u.id) }}" style="margin-top:0.35rem; display:flex; gap:0.25rem; align-items:center;">
+                                        <input type="number" step="0.05" min="0.05" name="przepracowane_rbg" value="{{ u.planowane_rbg }}" title="Realne RBG" style="width:4.5rem; margin:0; padding:0.2rem 0.35rem;" required>
+                                        <button type="submit" class="btn-sm">Wykonano</button>
+                                    </form>
+                                    <form method="post" action="{{ url_for('zlecenia.usun_usluge', zlecenie_id=zlecenie.id, pozycja_id=u.id) }}" class="inline-form" style="margin-top:0.25rem; display:inline-block;">
+                                        <button type="submit" class="outline secondary">Usuń</button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="muted">Brak dodanych usług.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if duplikat_uslugi %}
+        <div class="alert alert-warning" id="ostrzezenie-duplikat">
+            <strong>Uwaga &mdash; potencjalny duplikat usługi!</strong><br>
+            Usługa <strong>„{{ duplikat_uslugi.usluga_nazwa }}”</strong> znajduje się już na liście tego zlecenia.
+            Czy na pewno chcesz dodać ją jeszcze raz (plan: {{ duplikat_uslugi.planowane_rbg }} RBG)?
+            <div style="margin-top:0.6rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <form method="post" action="{{ url_for('zlecenia.dodaj_usluge', zlecenie_id=zlecenie.id) }}" class="inline-form">
+                    <input type="hidden" name="usluga_id" value="{{ duplikat_uslugi.usluga_id }}">
+                    <input type="hidden" name="planowane_rbg" value="{{ duplikat_uslugi.planowane_rbg }}">
+                    <input type="hidden" name="cena" value="{{ duplikat_uslugi.cena }}">
+                    <input type="hidden" name="mechanik_id" value="{{ duplikat_uslugi.mechanik_id or '' }}">
+                    <input type="hidden" name="potwierdz_duplikat" value="1">
+                    <button type="submit">Tak, dodaj usługę ponownie</button>
+                </form>
+                <a href="{{ url_for('zlecenia.szczegoly', zlecenie_id=zlecenie.id) }}" role="button" class="outline secondary btn-sm">Anuluj</a>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+        <hr>
+        <form method="post" action="{{ url_for('zlecenia.dodaj_usluge', zlecenie_id=zlecenie.id) }}">
+            <label>
+                Dodaj planowaną usługę z katalogu
+                <select name="usluga_id" required>
+                    {% for us in uslugi_katalog %}
+                        <option value="{{ us.id }}">{{ us.nazwa }} ({% if current_user.moze_widziec_finanse_zlecenia %}{{ "%.2f"|format(us.cena_bazowa_robocizny) }} zł, {% endif %}domyślnie {{ us.domyslny_czas_rbg or '1.00' }} RBG){% if us.id in istniejace_uslugi_ids %} [JUŻ NA LIŚCIE]{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <div class="grid">
+                <label>Planowane RBG<input type="number" step="0.05" min="0.05" name="planowane_rbg" placeholder="auto z katalogu"></label>
+                {% if current_user.moze_widziec_finanse_zlecenia %}
+                <label>Cena zł (domyślnie bazowa)<input type="number" step="0.01" min="0" name="cena" placeholder="auto"></label>
+                {% endif %}
+            </div>
+            <label>
+                Mechanik przypisany
+                <select name="mechanik_id">
+                    {% for m in mechanicy %}
+                        <option value="{{ m.id }}" {% if current_user.pracownik_id == m.id %}selected{% endif %}>{{ m.pelne_imie }}</option>
+                    {% else %}
+                        <option value="">-- brak mechaników w tej placówce --</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="btn-sm">+ Dodaj planowaną usługę</button>
+        </form>
+        {% endif %}
+    </article>
+
+    <article>
+        <header>
+            <strong>Kosztorys i części</strong>
+        </header>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Część</th>
+                        <th>Ilość</th>
+                        {% if current_user.moze_widziec_finanse_zlecenia %}<th>Wartość</th>{% endif %}
+                        <th>Status / Akcja</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in zlecenie.uzyte_czesci %}
+                    <tr class="{% if podsumowanie.kosztorys_zatwierdzony and not c.zatwierdzona %}row-low-stock{% endif %}">
+                        <td><strong>{{ c.czesc.nazwa }}</strong><br><span class="muted">{{ c.czesc.kod_producenta }}</span></td>
+                        <td>{{ "%.3f"|format(c.ilosc) }} {{ c.czesc.jednostka_miary }}</td>
+                        {% if current_user.moze_widziec_finanse_zlecenia %}
+                        <td>{{ "%.2f"|format(c.ilosc * c.cena_sprzedazy_jednostkowa) }} zł</td>
+                        {% endif %}
+                        <td>
+                            {% if not c.zatwierdzona %}
+                                <span class="badge badge-do_akceptacji">Czeka na akceptację</span>
+                            {% elif current_user.czy_mechanik and c.status in ['zamowiona_mm', 'zamowiona_dostawa'] %}
+                                <span class="badge badge-oczekuje_na_czesci">Oczekuje na dostawę do magazynu</span>
+                            {% elif c.status == 'planowana' %}
+                                <span class="badge badge-planowana">Do pobrania z magazynu</span>
+                            {% else %}
+                                <span class="badge badge-{{ c.status }}">{{ c.status | status_pl }}</span>
+                            {% endif %}
+                            {% if not current_user.czy_mechanik %}
+                                {% if c.status == 'zamowiona_mm' and c.przesuniecie_id %}
+                                    <br><span class="muted">MM #{{ c.przesuniecie_id }} ({{ c.przesuniecie.status | status_pl if c.przesuniecie else '' }})</span>
+                                {% elif c.status == 'zamowiona_dostawa' and c.dostawa_id %}
+                                    <br><span class="muted">Dostawa #{{ c.dostawa_id }} ({{ c.dostawa.status | status_pl if c.dostawa else '' }})</span>
+                                {% endif %}
+                            {% endif %}
+                            {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+                                <div style="margin-top:0.3rem; display:flex; gap:0.25rem; flex-wrap:wrap;">
+                                    {% if c.status == 'planowana' and c.zatwierdzona %}
+                                    <form method="post" action="{{ url_for('zlecenia.pobierz_lub_zamow_czesc', zlecenie_id=zlecenie.id, pozycja_id=c.id) }}" class="inline-form">
+                                        <button type="submit">Pobierz z magazynu</button>
+                                    </form>
+                                    {% endif %}
+                                    <form method="post" action="{{ url_for('zlecenia.usun_czesc', zlecenie_id=zlecenie.id, pozycja_id=c.id) }}" class="inline-form">
+                                        <button type="submit" class="outline secondary">{% if c.status == 'pobrana' %}Zwróć{% else %}Usuń{% endif %}</button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="muted">Brak zaplanowanych części.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if current_user.moze_edytowac_naprawe and not zamkniete %}
+        <hr>
+        <form method="post" action="{{ url_for('zlecenia.dodaj_czesc', zlecenie_id=zlecenie.id) }}" id="form-dodaj-czesc">
+            <p class="muted" style="margin-bottom:0.5rem;">
+                Wyszukiwarka pokazuje <strong>wyłącznie części kompatybilne</strong> z pojazdem:
+                <strong>{{ zlecenie.pojazd.marka }} {{ zlecenie.pojazd.model }} ({{ zlecenie.pojazd.rok_produkcji }}{% if zlecenie.pojazd.kod_silnika %}, silnik {{ zlecenie.pojazd.kod_silnika }}{% endif %}{% if zlecenie.pojazd.pojemnosc_cm3 %}, {{ zlecenie.pojazd.pojemnosc_cm3 }} cm³{% endif %})</strong>.
+            </p>
+            {% if czesci_kompatybilne_json %}
+            <label for="szukaj-czesc-input">
+                Wyszukaj kompatybilną część (lista na żywo, od najbardziej trafnej)
+                <input type="search" id="szukaj-czesc-input" placeholder="Zacznij wpisywać nazwę, kod producenta, OEM lub kategorię..." autocomplete="off">
+            </label>
+            <input type="hidden" name="czesc_id" id="wybrana-czesc-id" required>
+            <div id="wybrana-czesc-podglad" class="alert alert-info" style="display:none; padding:0.45rem 0.75rem; margin-bottom:0.5rem;"></div>
+            <div id="propozycje-czesci" style="max-height:220px; overflow-y:auto; border:1px solid var(--pico-muted-border-color); border-radius:0.4rem; margin-bottom:0.75rem;"></div>
+            <div class="grid">
+                <label>Ilość<input type="number" step="0.001" min="0.001" name="ilosc" value="1" required></label>
+                {% if current_user.moze_widziec_finanse_zlecenia %}
+                <label>Cena jedn. zł (domyślnie katalog)<input type="number" step="0.01" min="0" name="cena" placeholder="auto"></label>
+                {% endif %}
+            </div>
+            <button type="submit" class="btn-sm">+ Dodaj planowaną część</button>
+            <p class="muted" style="margin-top:0.5rem; margin-bottom:0;">
+                Po zatwierdzeniu przez klienta brakujące części są automatycznie zamawiane do magazynu.
+                Dostępne części możesz pobrać bezpośrednio z lokalnego magazynu.
+            </p>
+            <script>
+                (function () {
+                    const czesci = {{ czesci_kompatybilne_json | tojson }};
+                    const input = document.getElementById("szukaj-czesc-input");
+                    const hiddenId = document.getElementById("wybrana-czesc-id");
+                    const podglad = document.getElementById("wybrana-czesc-podglad");
+                    const lista = document.getElementById("propozycje-czesci");
+                    const form = document.getElementById("form-dodaj-czesc");
+                    if (!input || !lista || !hiddenId) return;
+
+                    function normalizuj(txt) {
+                        return (txt || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    }
+
+                    function obliczTrafnosc(cz, qRaw) {
+                        const q = normalizuj(qRaw.trim());
+                        if (!q) return 10 + (cz.stan_lokalny > 0 ? 5 : 0);
+
+                        const nazwa = normalizuj(cz.nazwa);
+                        const kod = normalizuj(cz.kod_producenta);
+                        const oem = normalizuj(cz.kod_oem);
+                        const kat = normalizuj(cz.kategoria);
+                        const wszystko = `${nazwa} ${kod} ${oem} ${kat}`;
+                        const slowaNazwy = nazwa.split(/[\s\-/,]+/);
+
+                        let score = 0;
+                        if (kod === q || (oem && oem === q)) score += 120;
+                        if (nazwa.startsWith(q)) score += 90;
+                        if (kod.startsWith(q) || (oem && oem.startsWith(q))) score += 80;
+                        if (slowaNazwy.some(s => s.startsWith(q))) score += 65;
+
+                        const posNazwa = nazwa.indexOf(q);
+                        if (posNazwa >= 0) score += Math.max(40, 55 - posNazwa);
+                        if (kod.includes(q) || (oem && oem.includes(q))) score += 45;
+                        if (kat.includes(q)) score += 20;
+
+                        const tokeny = q.split(/\s+/).filter(Boolean);
+                        if (tokeny.length > 1) {
+                            let trafione = 0;
+                            tokeny.forEach(t => { if (wszystko.includes(t)) trafione++; });
+                            if (trafione === tokeny.length) score += 35 + trafione * 10;
+                            else score += trafione * 12;
+                        }
+
+                        if (score > 0 && cz.stan_lokalny > 0) score += 5;
+                        return score;
+                    }
+
+                    function wybierz(cz) {
+                        hiddenId.value = String(cz.id);
+                        input.value = cz.nazwa;
+                        const stanTekst = cz.stan_lokalny > 0
+                            ? `w magazynie: ${cz.stan_lokalny} ${cz.jm}`
+                            : "brak w magazynie";
+                        const cenaTekst = cz.cena ? ` &middot; ${cz.cena}` : "";
+                        podglad.innerHTML = `Wybrano: <strong>${cz.nazwa}</strong> (<code>${cz.kod_producenta}</code>${cenaTekst}) &mdash; ${stanTekst}`;
+                        podglad.style.display = "block";
+                    }
+
+                    function renderuj() {
+                        const q = input.value;
+                        const wyniki = czesci
+                            .map(cz => ({ cz, score: obliczTrafnosc(cz, q) }))
+                            .filter(x => x.score > 0)
+                            .sort((a, b) => b.score - a.score || a.cz.nazwa.localeCompare(b.cz.nazwa, "pl"));
+
+                        lista.innerHTML = "";
+                        if (wyniki.length === 0) {
+                            lista.innerHTML = '<div class="muted" style="padding:0.6rem;">Brak kompatybilnych części pasujących do zapytania.</div>';
+                            return;
+                        }
+
+                        wyniki.forEach(({ cz }) => {
+                            const row = document.createElement("div");
+                            const wybrany = String(cz.id) === hiddenId.value;
+                            row.style.cssText = `padding:0.45rem 0.65rem; cursor:pointer; border-bottom:1px solid var(--pico-muted-border-color); background:${wybrany ? '#e8f0fe' : 'transparent'};`;
+                            const stanBadge = cz.stan_lokalny > 0
+                                ? `<span class="badge badge-gotowe">w magazynie: ${cz.stan_lokalny} ${cz.jm}</span>`
+                                : `<span class="badge badge-oczekuje_na_czesci">brak w magazynie</span>`;
+                            const oemHtml = cz.kod_oem ? ` &middot; OEM: ${cz.kod_oem}` : "";
+                            const cenaHtml = cz.cena ? ` &middot; <strong>${cz.cena}</strong>` : "";
+                            row.innerHTML = `
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                    <div>
+                                        <strong>${cz.nazwa}</strong><br>
+                                        <span class="muted">${cz.kategoria} &middot; <code>${cz.kod_producenta}</code>${oemHtml}${cenaHtml}</span>
+                                    </div>
+                                    <div>${stanBadge}</div>
+                                </div>
+                            `;
+                            row.addEventListener("click", () => {
+                                wybierz(cz);
+                                renderuj();
+                            });
+                            lista.appendChild(row);
+                        });
+                    }
+
+                    input.addEventListener("input", () => {
+                        hiddenId.value = "";
+                        podglad.style.display = "none";
+                        renderuj();
+                    });
+                    input.addEventListener("focus", renderuj);
+
+                    form.addEventListener("submit", (e) => {
+                        if (!hiddenId.value) {
+                            e.preventDefault();
+                            alert("Wybierz kompatybilną część z listy propozycji poniżej.");
+                            input.focus();
+                        }
+                    });
+
+                    renderuj();
+                })();
+            </script>
+            {% else %}
+            <div class="alert alert-warning">
+                Brak zdefiniowanych kompatybilnych części dla tego pojazdu. Skontaktuj się z magazynierem, aby przypisać części do tej wersji pojazdu.
+            </div>
+            {% endif %}
+        </form>
+        {% endif %}
+    </article>
+</div>
+{% endblock %}

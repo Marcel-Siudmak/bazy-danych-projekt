@@ -1,6 +1,57 @@
 {% extends "base.html" %}
+{% block title %}Placówki serwisowe — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Struktura Organizacyjna i Personel</h2>
-<p>Widok modułu organizacji.</p>
+<h2>Struktura organizacyjna sieci</h2>
+
+{% if current_user.czy_admin %}
+<details>
+    <summary role="button" class="outline">+ Dodaj nową placówkę serwisową</summary>
+    <article>
+        <form method="post" action="{{ url_for('organizacja.dodaj_serwis') }}">
+            <div class="grid">
+                <label>Nazwa filii *<input type="text" name="nazwa" required></label>
+                <label>Miasto *<input type="text" name="miasto" required></label>
+                <label>Adres *<input type="text" name="adres" required></label>
+            </div>
+            <div class="grid">
+                <label>Telefon *<input type="text" name="telefon" required></label>
+                <label>NIP filii<input type="text" name="nip_filii" maxlength="15"></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz placówkę</button>
+        </form>
+    </article>
+</details>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nazwa placówki</th>
+                <th>Miasto</th>
+                <th>Adres</th>
+                <th>Telefon</th>
+                <th>NIP filii</th>
+                <th>Personel</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in serwisy %}
+            <tr>
+                <td>{{ s.id }}</td>
+                <td><strong>{{ s.nazwa }}</strong></td>
+                <td>{{ s.miasto }}</td>
+                <td>{{ s.adres }}</td>
+                <td>{{ s.telefon }}</td>
+                <td>{{ s.nip_filii or '-' }}</td>
+                <td>{{ s.pracownicy | length }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted">Brak placówek w bazie.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}

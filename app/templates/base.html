@@ -2,22 +2,294 @@
 <html lang="pl">
 <head>
     <meta charset="UTF-8">
-    <title>System Zarządzania Siecią Serwisów</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}System Zarządzania Siecią Serwisów{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <style>
+        :root {
+            --pico-font-size: 92%;
+        }
+        header.top-bar {
+            padding: 0.75rem 0 0.65rem 0;
+            border-bottom: 1px solid var(--pico-muted-border-color);
+            margin-bottom: 1.5rem;
+            background: var(--pico-card-background-color);
+        }
+        .top-bar-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .brand-link {
+            font-size: 1.1rem;
+            text-decoration: none;
+            color: var(--pico-color);
+        }
+        .brand-link:hover {
+            color: var(--pico-primary);
+        }
+        .top-bar-user {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        nav.main-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin-top: 0.65rem;
+            padding-top: 0.6rem;
+            border-top: 1px solid var(--pico-muted-border-color);
+        }
+        a.nav-tab {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.32rem 0.72rem;
+            border-radius: 0.4rem;
+            font-size: 0.88rem;
+            font-weight: 500;
+            text-decoration: none;
+            color: var(--pico-color);
+            background: transparent;
+            border: 1px solid transparent;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+        a.nav-tab:hover {
+            background: var(--pico-card-sectioning-background-color);
+            border-color: var(--pico-muted-border-color);
+        }
+        a.nav-tab.is-active {
+            background: var(--pico-primary-background);
+            color: var(--pico-primary-inverse);
+            border-color: var(--pico-primary-background);
+            font-weight: 600;
+        }
+        a.nav-tab.is-active:hover {
+            background: var(--pico-primary-hover-background);
+            border-color: var(--pico-primary-hover-background);
+        }
+        main h2 {
+            margin-bottom: 0.9rem;
+        }
+        .page-subtitle {
+            margin-top: -0.5rem;
+            margin-bottom: 1rem;
+        }
+        .user-chip {
+            font-size: 0.85rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            background: var(--pico-card-sectioning-background-color);
+            border: 1px solid var(--pico-muted-border-color);
+            white-space: nowrap;
+        }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .inline-form button {
+            width: auto;
+            margin: 0;
+            padding: 0.3rem 0.65rem;
+            font-size: 0.85rem;
+        }
+        .alert {
+            padding: 0.75rem 1rem;
+            border-radius: 0.4rem;
+            margin-bottom: 1rem;
+            border: 1px solid transparent;
+        }
+        .alert-success {
+            background: #e6f4ea;
+            color: #137333;
+            border-color: #ceead6;
+        }
+        .alert-error {
+            background: #fce8e6;
+            color: #c5221f;
+            border-color: #fad2cf;
+        }
+        .alert-warning {
+            background: #fef7e0;
+            color: #b06000;
+            border-color: #feefc3;
+        }
+        .alert-info {
+            background: #e8f0fe;
+            color: #1967d2;
+            border-color: #d2e3fc;
+        }
+        .badge {
+            display: inline-block;
+            padding: 0.15rem 0.5rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            white-space: nowrap;
+            background: #e8eaed;
+            color: #3c4043;
+        }
+        .badge-przyjete, .badge-zamowione, .badge-planowana { background: #e8f0fe; color: #1967d2; }
+        .badge-do_akceptacji { background: #fff3e0; color: #e65100; }
+        .badge-w_trakcie, .badge-w_drodze, .badge-w_transporcie, .badge-zamowiona_mm, .badge-zamowiona_dostawa { background: #fef7e0; color: #b06000; }
+        .badge-oczekuje_na_czesci, .badge-przyjete_czesciowo { background: #fce8e6; color: #c5221f; }
+        .badge-gotowe, .badge-odebrane, .badge-przyjete_calkowicie, .badge-pobrana { background: #e6f4ea; color: #137333; }
+        .badge-wydane { background: #f3e8fd; color: #7627bb; }
+        .badge-anulowane, .badge-odrzucone { background: #e8eaed; color: #5f6368; text-decoration: line-through; }
+        .row-low-stock {
+            background-color: #fff5f5;
+        }
+        .table-wrap {
+            overflow-x: auto;
+        }
+        table th, table td {
+            vertical-align: middle;
+        }
+        .actions-cell {
+            white-space: nowrap;
+        }
+        .btn-sm {
+            padding: 0.25rem 0.6rem;
+            font-size: 0.82rem;
+            margin: 0;
+            width: auto;
+            display: inline-block;
+        }
+        .muted {
+            color: var(--pico-muted-color);
+            font-size: 0.88rem;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .kpi-card {
+            padding: 1rem;
+            border: 1px solid var(--pico-muted-border-color);
+            border-radius: 0.5rem;
+            background: var(--pico-card-background-color);
+        }
+        .kpi-card .label {
+            font-size: 0.82rem;
+            color: var(--pico-muted-color);
+        }
+        .kpi-card .value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-top: 0.2rem;
+        }
+        .filter-tabs {
+            margin-bottom: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        details summary[role="button"] {
+            width: auto;
+            display: inline-block;
+            margin-bottom: 1rem;
+        }
+        footer.app-footer {
+            margin-top: 3rem;
+            padding: 1rem 0;
+            border-top: 1px solid var(--pico-muted-border-color);
+            font-size: 0.85rem;
+            color: var(--pico-muted-color);
+        }
+    </style>
 </head>
 <body>
-    <header>
-        <nav>
-            <a href="/">Strona główna</a> |
-            <a href="/klienci/">Klienci</a> |
-            <a href="/zlecenia/">Zlecenia</a> |
-            <a href="/magazyn/">Magazyn</a> |
-            <a href="/organizacja/">Organizacja</a> |
-            <a href="/logistyka/">Logistyka</a>
-        </nav>
+    <header class="top-bar">
+        <div class="container">
+            {% set ep = request.endpoint or '' %}
+            <div class="top-bar-row">
+                <strong><a href="{{ url_for('main.index') }}" class="brand-link">Sieć Serwisów</a></strong>
+                <div class="top-bar-user">
+                    {% if current_user.is_authenticated %}
+                        <span class="user-chip" title="{{ current_user.etykieta_roli }}">{{ current_user.login }} &middot; {{ current_user.etykieta_roli }}</span>
+                        <form method="post" action="{{ url_for('auth.logout') }}" class="inline-form">
+                            <button type="submit" class="outline secondary">Wyloguj</button>
+                        </form>
+                    {% else %}
+                        <a href="{{ url_for('auth.login', reset=1) }}" role="button" class="btn-sm">Zaloguj</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% if current_user.is_authenticated %}
+            <nav class="main-nav" aria-label="Nawigacja główna">
+                {% if current_user.czy_klient %}
+                    {% set act = ep in ('main.index', 'main.klient_zlecenie') %}
+                    <a href="{{ url_for('main.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Moje pojazdy i naprawy</a>
+                {% else %}
+                    {% if current_user.czy_mechanik %}
+                        {% set act = ep == 'main.index' %}
+                        <a href="{{ url_for('main.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Moja kolejka</a>
+                    {% elif current_user.moze_przegladac_dashboard %}
+                        {% set act = ep == 'main.index' %}
+                        <a href="{{ url_for('main.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Dashboard</a>
+                    {% endif %}
+                    {% if current_user.moze_przegladac_zlecenia %}
+                        {% set act = ep.startswith('zlecenia.') %}
+                        <a href="{{ url_for('zlecenia.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Zlecenia</a>
+                    {% endif %}
+                    {% if current_user.moze_zarzadzac_klientami %}
+                        {% set act = ep == 'klienci.index' %}
+                        <a href="{{ url_for('klienci.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Klienci</a>
+                        {% set act = ep == 'klienci.pojazdy' %}
+                        <a href="{{ url_for('klienci.pojazdy') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Pojazdy</a>
+                    {% endif %}
+                    {% if current_user.moze_zarzadzac_katalogiem %}
+                        {% set act = ep == 'magazyn.index' %}
+                        <a href="{{ url_for('magazyn.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Katalog</a>
+                    {% endif %}
+                    {% if current_user.moze_przegladac_stany %}
+                        {% set act = ep == 'magazyn.stany' %}
+                        <a href="{{ url_for('magazyn.stany') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Magazyn</a>
+                    {% endif %}
+                    {% if current_user.moze_obslugiwac_logistyke %}
+                        {% set act = ep == 'logistyka.index' %}
+                        <a href="{{ url_for('logistyka.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Dostawy</a>
+                        {% set act = ep == 'logistyka.przesuniecia' %}
+                        <a href="{{ url_for('logistyka.przesuniecia') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Przesunięcia MM</a>
+                        {% set act = ep == 'logistyka.dostawcy' %}
+                        <a href="{{ url_for('logistyka.dostawcy') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Dostawcy</a>
+                    {% endif %}
+                    {% if current_user.moze_zarzadzac_placowkami %}
+                        {% set act = ep == 'organizacja.index' %}
+                        <a href="{{ url_for('organizacja.index') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Placówki</a>
+                    {% endif %}
+                    {% if current_user.moze_zarzadzac_organizacja %}
+                        {% set act = ep == 'organizacja.pracownicy' %}
+                        <a href="{{ url_for('organizacja.pracownicy') }}" class="nav-tab {% if act %}is-active{% endif %}"{% if act %} aria-current="page"{% endif %}>Pracownicy</a>
+                    {% endif %}
+                {% endif %}
+            </nav>
+            {% endif %}
+        </div>
     </header>
-    <hr>
-    <main>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}" role="alert">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
         {% block content %}{% endblock %}
     </main>
+
+    <footer class="container app-footer">
+        System Zarządzania Siecią Serwisów Samochodowych &mdash; Flask + SQLAlchemy + PostgreSQL 16 (widoki, wyzwalacze, procedury PL/pgSQL).
+    </footer>
 </body>
 </html>

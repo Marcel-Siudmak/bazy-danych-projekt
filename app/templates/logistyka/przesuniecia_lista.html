@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Przesunięcia MM — Sieć Serwisów{% endblock %}
+
+{% block content %}
+<h2>Przesunięcia międzymagazynowe (MM)</h2>
+
+{% if current_user.moze_zarzadzac_logistyka %}
+<article>
+    <header>
+        <strong>Nowe przesunięcie MM</strong>
+        <span class="muted"> (procedura <code>sp_wyslij_przesuniecie_mm</code>)</span>
+    </header>
+    <form method="post" action="{{ url_for('logistyka.wyslij_mm') }}">
+        <div class="grid">
+            {% if current_user.czy_admin %}
+            <label>
+                Z placówki (źródło) *
+                <select name="serwis_zrodlowy_id" required>
+                    {% for s in serwisy %}
+                        <option value="{{ s.id }}">{{ s.nazwa }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            {% endif %}
+            <label>
+                Do placówki (cel) *
+                <select name="serwis_docelowy_id" required>
+                    {% for s in serwisy %}
+                        {% if current_user.czy_admin or s.id != current_user.aktywny_serwis_id %}
+                            <option value="{{ s.id }}">{{ s.nazwa }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Część *
+                <select name="czesc_id" required>
+                    {% for cz in czesci %}
+                        <option value="{{ cz.id }}">{{ cz.nazwa }} ({{ cz.kod_producenta }})</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Ilość *
+                <input type="number" step="0.001" min="0.001" name="ilosc" value="1" required>
+            </label>
+        </div>
+        <button type="submit" class="btn-sm">Wyślij przesunięcie MM</button>
+    </form>
+</article>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Trasa</th>
+                <th>Pozycje</th>
+                <th>Wydał</th>
+                <th>Odebrał / Odrzucił</th>
+                <th>Daty</th>
+                <th>Status</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mm in przesuniecia %}
+            <tr>
+                <td>#{{ mm.id }}</td>
+                <td>
+                    <strong>{{ mm.serwis_zrodlowy.nazwa }}</strong> &rarr; <strong>{{ mm.serwis_docelowy.nazwa }}</strong>
+                </td>
+                <td>
+                    {% for poz in mm.pozycje %}
+                        {{ poz.czesc.nazwa }}: <strong>{{ "%.3f"|format(poz.ilosc) }} {{ poz.czesc.jednostka_miary }}</strong><br>
+                    {% endfor %}
+                </td>
+                <td>{{ mm.pracownik_wydajacy.pelne_imie }}</td>
+                <td>{{ mm.pracownik_odbierajacy.pelne_imie if mm.pracownik_odbierajacy else '-' }}</td>
+                <td class="muted">
+                    Wysłano: {{ mm.data_wyslania.strftime("%Y-%m-%d %H:%M") if mm.data_wyslania else '-' }}<br>
+                    Zamknięto: {{ mm.data_odebrania.strftime("%Y-%m-%d %H:%M") if mm.data_odebrania else '-' }}
+                </td>
+                <td><span class="badge badge-{{ mm.status }}">{{ mm.status | status_pl }}</span></td>
+                <td class="actions-cell">
+                    {% set moze_odebrac = current_user.czy_admin or ((current_user.czy_kierownik or current_user.czy_magazynier) and current_user.aktywny_serwis_id == mm.serwis_docelowy_id) %}
+                    {% if mm.status == 'w_drodze' and moze_odebrac %}
+                        <form method="post" action="{{ url_for('logistyka.odbierz_mm', przesuniecie_id=mm.id) }}" class="inline-form">
+                            <button type="submit">Odbierz</button>
+                        </form>
+                        <form method="post" action="{{ url_for('logistyka.odrzuc_mm', przesuniecie_id=mm.id) }}" class="inline-form">
+                            <button type="submit" class="outline secondary">Odrzuć</button>
+                        </form>
+                    {% else %}
+                        <span class="muted">-</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="muted">Brak przesunięć międzymagazynowych.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<p class="muted">
+    Wysłanie, odbiór i odrzucenie przesunięcia są obsługiwane przez atomowe procedury składowane PostgreSQL:
+    <code>sp_wyslij_przesuniecie_mm</code>, <code>sp_odbierz_przesuniecie_mm</code> oraz <code>sp_odrzuc_przesuniecie_mm</code>.
+</p>
+{% endblock %}

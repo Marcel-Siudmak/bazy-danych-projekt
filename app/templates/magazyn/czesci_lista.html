@@ -1,6 +1,108 @@
 {% extends "base.html" %}
+{% block title %}Katalog części i usług — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Magazyn i Części</h2>
-<p>Widok modułu magazynu.</p>
+<h2>Globalny katalog części i usług</h2>
+
+<article>
+    <header><strong>Katalog części</strong></header>
+    {% if current_user.moze_zarzadzac_katalogiem %}
+    <details>
+        <summary role="button" class="outline">+ Dodaj nową część do katalogu</summary>
+        <form method="post" action="{{ url_for('magazyn.dodaj_czesc') }}">
+            <div class="grid">
+                <label>
+                    Kategoria *
+                    <select name="kategoria_id" required>
+                        {% for kat in kategorie %}
+                            <option value="{{ kat.id }}">{{ kat.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Nazwa *<input type="text" name="nazwa" required></label>
+                <label>Kod producenta *<input type="text" name="kod_producenta" required></label>
+            </div>
+            <div class="grid">
+                <label>Kod OEM<input type="text" name="kod_oem"></label>
+                <label>Jednostka miary<input type="text" name="jednostka_miary" value="szt" maxlength="10"></label>
+                <label>Cena sprzedaży brutto (zł) *<input type="number" step="0.01" min="0" name="cena_sprzedazy_brutto" required></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz część</button>
+        </form>
+    </details>
+    {% endif %}
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nazwa</th>
+                    <th>Kategoria</th>
+                    <th>Kod prod.</th>
+                    <th>Kod OEM</th>
+                    <th>J.m.</th>
+                    <th>Cena brutto</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cz in czesci %}
+                <tr>
+                    <td>{{ cz.id }}</td>
+                    <td><strong>{{ cz.nazwa }}</strong></td>
+                    <td>{{ cz.kategoria.nazwa }}</td>
+                    <td><code>{{ cz.kod_producenta }}</code></td>
+                    <td><code>{{ cz.kod_oem or '-' }}</code></td>
+                    <td>{{ cz.jednostka_miary }}</td>
+                    <td>{{ "%.2f"|format(cz.cena_sprzedazy_brutto) }} zł</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="muted">Brak części w katalogu.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
+
+<article>
+    <header><strong>Katalog usług</strong></header>
+    {% if current_user.moze_zarzadzac_katalogiem %}
+    <details>
+        <summary role="button" class="outline">+ Dodaj nową usługę do katalogu</summary>
+        <form method="post" action="{{ url_for('magazyn.dodaj_usluge') }}">
+            <div class="grid">
+                <label>Nazwa usługi *<input type="text" name="nazwa" required></label>
+                <label>Cena bazowa robocizny (zł) *<input type="number" step="0.01" min="0" name="cena_bazowa_robocizny" required></label>
+                <label>Domyślny czas (RBG)<input type="number" step="0.05" min="0.05" name="domyslny_czas_rbg" placeholder="np. 1.00"></label>
+            </div>
+            <button type="submit" class="btn-sm">Zapisz usługę</button>
+        </form>
+    </details>
+    {% endif %}
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nazwa usługi</th>
+                    <th>Cena bazowa</th>
+                    <th>Domyślny czas (RBG)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in uslugi %}
+                <tr>
+                    <td>{{ u.id }}</td>
+                    <td><strong>{{ u.nazwa }}</strong></td>
+                    <td>{{ "%.2f"|format(u.cena_bazowa_robocizny) }} zł</td>
+                    <td>{{ "%.2f"|format(u.domyslny_czas_rbg) if u.domyslny_czas_rbg else '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="muted">Brak usług w katalogu.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
 {% endblock %}

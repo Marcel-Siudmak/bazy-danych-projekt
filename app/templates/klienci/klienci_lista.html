@@ -1,63 +1,89 @@
 {% extends "base.html" %}
+{% block title %}Klienci — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Moduł: Klienci i Pojazdy</h2>
+<h2>Klienci</h2>
 
-<h3>Lista Klientów (z bazy init.sql przez ORM)</h3>
-<table border="1" cellpadding="5">
-    <thead>
-        <tr>
-            <th>ID</th>
-            <th>Imię i Nazwisko</th>
-            <th>Firma</th>
-            <th>NIP</th>
-            <th>Telefon</th>
-            <th>Email</th>
-            <th>Liczba pojazdów</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for k in klienci %}
-        <tr>
-            <td>{{ k.id }}</td>
-            <td>{{ k.imie }} {{ k.nazwisko }}</td>
-            <td>{{ k.firma_nazwa or '-' }}</td>
-            <td>{{ k.nip or '-' }}</td>
-            <td>{{ k.telefon }}</td>
-            <td>{{ k.email or '-' }}</td>
-            <td>{{ k.pojazdy | length }}</td>
-        </tr>
-        {% else %}
-        <tr><td colspan="7">Brak klientów w bazie.</td></tr>
-        {% endfor %}
-    </tbody>
-</table>
+<form method="get" action="{{ url_for('klienci.index') }}">
+    <div class="grid">
+        <input type="search" name="q" value="{{ q }}" placeholder="Szukaj po nazwisku, firmie, NIP lub telefonie...">
+        <div style="display:flex; gap:0.5rem;">
+            <button type="submit" class="btn-sm">Szukaj</button>
+            {% if q %}<a href="{{ url_for('klienci.index') }}" role="button" class="btn-sm outline secondary">Wyczyść</a>{% endif %}
+        </div>
+    </div>
+</form>
 
-<h3>Lista Pojazdów</h3>
-<table border="1" cellpadding="5">
-    <thead>
-        <tr>
-            <th>ID</th>
-            <th>Marka i Model</th>
-            <th>Nr rejestracyjny</th>
-            <th>VIN</th>
-            <th>Rok</th>
-            <th>Właściciel</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for p in pojazdy %}
-        <tr>
-            <td>{{ p.id }}</td>
-            <td>{{ p.marka }} {{ p.model }}</td>
-            <td>{{ p.nr_rejestracyjny }}</td>
-            <td>{{ p.vin }}</td>
-            <td>{{ p.rok_produkcji }}</td>
-            <td>{{ p.klient.imie }} {{ p.klient.nazwisko }}</td>
-        </tr>
-        {% else %}
-        <tr><td colspan="6">Brak pojazdów w bazie.</td></tr>
-        {% endfor %}
-    </tbody>
-</table>
+{% if current_user.moze_zarzadzac_klientami %}
+<details>
+    <summary role="button" class="outline">+ Dodaj nowego klienta</summary>
+    <article>
+        <p class="muted">Dla <strong>osoby prywatnej</strong> podaj imię i nazwisko. Dla <strong>firmy</strong> wystarczy nazwa firmy (imię i nazwisko są opcjonalne).</p>
+        <form method="post" action="{{ url_for('klienci.dodaj_klienta') }}">
+            <div class="grid">
+                <label>Imię (wymagane bez firmy)<input type="text" name="imie"></label>
+                <label>Nazwisko (wymagane bez firmy)<input type="text" name="nazwisko"></label>
+                <label>Telefon *<input type="text" name="telefon" placeholder="np. 500 100 200" required></label>
+            </div>
+            <div class="grid">
+                <label>Nazwa firmy (opcjonalnie / B2B)<input type="text" name="firma_nazwa"></label>
+                <label>NIP<input type="text" name="nip" maxlength="15"></label>
+                <label>Email<input type="email" name="email"></label>
+            </div>
+            <p class="muted" style="margin-bottom:0.75rem;">
+                Klient samodzielnie aktywuje konto przy pierwszym logowaniu swoim numerem telefonu (nie trzeba podawać loginu ani hasła).
+            </p>
+            <button type="submit" class="btn-sm">Zapisz klienta</button>
+        </form>
+    </article>
+</details>
+{% endif %}
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Klient</th>
+                <th>Firma / NIP</th>
+                <th>Telefon / Email</th>
+                <th>Pojazdy</th>
+                <th>Konto online</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for k in klienci %}
+            <tr>
+                <td>{{ k.id }}</td>
+                <td><strong>{{ k.pelna_nazwa }}</strong></td>
+                <td>
+                    {{ k.firma_nazwa or '-' }}
+                    {% if k.nip %}<br><span class="muted">NIP: {{ k.nip }}</span>{% endif %}
+                </td>
+                <td>
+                    {{ k.telefon }}
+                    {% if k.email %}<br><span class="muted">{{ k.email }}</span>{% endif %}
+                    <details style="margin:0.25rem 0 0 0;">
+                        <summary role="button" class="outline secondary btn-sm" style="font-size:0.75rem; padding:0.12rem 0.45rem;">Zmień tel.</summary>
+                        <form method="post" action="{{ url_for('klienci.zmien_telefon', klient_id=k.id) }}" style="margin-top:0.35rem; display:flex; gap:0.25rem; align-items:center; min-width:210px;">
+                            <input type="text" name="telefon" value="{{ k.telefon }}" maxlength="20" required style="margin:0; padding:0.2rem 0.4rem; font-size:0.82rem;">
+                            <button type="submit" class="btn-sm">Zapisz</button>
+                        </form>
+                    </details>
+                </td>
+                <td>{{ k.liczba_pojazdow }}</td>
+                <td>
+                    {% if k.uzytkownik %}
+                        <span class="badge badge-gotowe">{{ k.uzytkownik.login }}</span>
+                    {% else %}
+                        <span class="badge badge-przyjete">Aktywacja numerem tel.</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="muted">Brak klientów spełniających kryteria.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}

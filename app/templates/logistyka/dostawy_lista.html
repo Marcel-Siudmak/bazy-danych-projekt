@@ -1,6 +1,125 @@
 {% extends "base.html" %}
+{% block title %}Dostawy od hurtowni — Sieć Serwisów{% endblock %}
 
 {% block content %}
-<h2>Dostawcy i Logistyka (MM)</h2>
-<p>Widok modułu logistyki.</p>
+<h2>Dostawy od hurtowni (PZ)</h2>
+
+{% if current_user.moze_zarzadzac_logistyka %}
+<details>
+    <summary role="button" class="outline">+ Utwórz nowe zamówienie dostawy</summary>
+    <article>
+        <form method="post" action="{{ url_for('logistyka.nowa_dostawa') }}">
+            <div class="grid">
+                <label>
+                    Dostawca *
+                    <select name="dostawca_id" required>
+                        {% for d in dostawcy %}
+                            <option value="{{ d.id }}">{{ d.nazwa }} (NIP: {{ d.nip }})</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% if current_user.czy_admin %}
+                <label>
+                    Placówka docelowa *
+                    <select name="serwis_id" required>
+                        {% for s in serwisy %}
+                            <option value="{{ s.id }}">{{ s.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% endif %}
+                <label>Nr faktury / zamówienia<input type="text" name="nr_faktury_dostawcy" placeholder="np. FV/2026/100"></label>
+            </div>
+            <div class="grid">
+                <label>
+                    Pierwsza pozycja — część *
+                    <select name="czesc_id" required>
+                        {% for cz in czesci %}
+                            <option value="{{ cz.id }}">{{ cz.nazwa }} ({{ cz.kod_producenta }})</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Ilość zamówiona *<input type="number" step="0.001" min="0.001" name="ilosc_zamowiona" value="5" required></label>
+                <label>Cena zakupu netto (zł) *<input type="number" step="0.01" min="0" name="cena_zakupu_netto" required></label>
+            </div>
+            <button type="submit" class="btn-sm">Utwórz dostawę</button>
+        </form>
+    </article>
+</details>
+{% endif %}
+
+{% for d in dostawy %}
+<article>
+    <header style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <div>
+            <strong>Dostawa #{{ d.id }}</strong> &mdash; {{ d.dostawca.nazwa }} &rarr; <strong>{{ d.serwis.nazwa }}</strong>
+            {% if d.nr_faktury_dostawcy %}<span class="muted">({{ d.nr_faktury_dostawcy }})</span>{% endif %}
+        </div>
+        <div>
+            <span class="badge badge-{{ d.status }}">{{ d.status | status_pl }}</span>
+        </div>
+    </header>
+    <p class="muted">
+        Zamówiono: {{ d.data_zamowienia.strftime("%Y-%m-%d %H:%M") if d.data_zamowienia else '-' }} |
+        Przyjęto: {{ d.data_przyjecia.strftime("%Y-%m-%d %H:%M") if d.data_przyjecia else 'jeszcze nie przyjęto' }}
+    </p>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Część</th>
+                    <th>Zamówiono</th>
+                    <th>Przyjęto</th>
+                    <th>Cena zakupu netto</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for poz in d.pozycje %}
+                <tr>
+                    <td>{{ poz.czesc.nazwa }} <span class="muted">({{ poz.czesc.kod_producenta }})</span></td>
+                    <td>{{ "%.3f"|format(poz.ilosc_zamowiona) }} {{ poz.czesc.jednostka_miary }}</td>
+                    <td>{{ "%.3f"|format(poz.ilosc_przyjeta) }} {{ poz.czesc.jednostka_miary }}</td>
+                    <td>{{ "%.2f"|format(poz.cena_zakupu_netto) }} zł</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="muted">Brak pozycji w dostawie.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% set moze_obsluzyc = current_user.czy_admin or ((current_user.czy_kierownik or current_user.czy_magazynier) and current_user.aktywny_serwis_id == d.serwis_id) %}
+    {% if moze_obsluzyc and d.status not in ['przyjete_calkowicie', 'anulowane'] %}
+    {% if current_user.moze_zarzadzac_logistyka %}
+    <details>
+        <summary role="button" class="outline secondary btn-sm">+ Dopisz kolejną pozycję</summary>
+        <form method="post" action="{{ url_for('logistyka.dodaj_pozycje_dostawy', dostawa_id=d.id) }}" style="margin-top:0.75rem;">
+            <div class="grid">
+                <label>
+                    Część
+                    <select name="czesc_id" required>
+                        {% for cz in czesci %}
+                            <option value="{{ cz.id }}">{{ cz.nazwa }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Ilość<input type="number" step="0.001" min="0.001" name="ilosc_zamowiona" value="1" required></label>
+                <label>Cena netto (zł)<input type="number" step="0.01" min="0" name="cena_zakupu_netto" required></label>
+                <div style="display:flex; align-items:end; padding-bottom: var(--pico-spacing);">
+                    <button type="submit" class="btn-sm">Dodaj pozycję</button>
+                </div>
+            </div>
+        </form>
+    </details>
+    {% endif %}
+    <footer>
+        <form method="post" action="{{ url_for('logistyka.przyjmij_dostawe', dostawa_id=d.id) }}" class="inline-form">
+            <button type="submit">Potwierdź dotarcie i przyjmij dostawę na magazyn</button>
+        </form>
+    </footer>
+    {% endif %}
+</article>
+{% else %}
+<p class="muted">Brak dostaw w bazie.</p>
+{% endfor %}
 {% endblock %}
